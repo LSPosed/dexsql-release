@@ -140,31 +140,27 @@ jobs:
           mkdir -p "$LOG_DIR"
           {
             rustup toolchain install
+            rustup component add rust-src rust-docs
             rustup target add ${{ matrix.target }}
           } > "$LOG_DIR/rustup.log" 2>&1
 
-      - uses: mlugg/setup-zig@v2
-        if: matrix.zig
-      - uses: taiki-e/install-action@v2
-        if: matrix.zig
+      - uses: actions/setup-python@v5
         with:
-          tool: cargo-zigbuild
+          python-version: "3.13"
+
+      # Linux binaries are linked by Zig so that they run on glibc 2.17 and later.
+      - name: Install Zig
+        if: matrix.zig
+        run: python -m pip install cargo-zigbuild==0.25.1 ziglang==0.17.1 > "$LOG_DIR/zig.log" 2>&1
 
       - name: Build
         run: |
-          # The CLI build script runs `cargo metadata --offline` to collect licenses,
-          # which needs every locked crate, not only those this target compiles.
+          # The script collects third-party notices from every locked crate, builds,
+          # and rejects a binary that contains internal details.
           cargo fetch --locked > "$LOG_DIR/fetch.log" 2>&1
-          if [[ "${{ matrix.zig }}" == "true" ]]; then
-            # Link against glibc 2.17 so the binary runs on old distributions.
-            cargo zigbuild --release --locked -p dexsql-cli --bin dexsql --target ${{ matrix.target }}.2.17 \
-              > "$LOG_DIR/build.log" 2>&1
-          else
-            cargo build --release --locked -p dexsql-cli --bin dexsql --target ${{ matrix.target }} \
-              > "$LOG_DIR/build.log" 2>&1
-          fi
+          python scripts/release.py cli --target ${{ matrix.target }} --out staged > "$LOG_DIR/build.log" 2>&1
           mkdir -p dist
-          cp target/${{ matrix.target }}/release/dexsql${{ matrix.ext }} dist/dexsql-${{ matrix.name }}${{ matrix.ext }}
+          cp staged/cli-${{ matrix.target }}/dexsql${{ matrix.ext }} dist/dexsql-${{ matrix.name }}${{ matrix.ext }}
 
       - name: Smoke test
         if: matrix.smoke || matrix.name == 'linux-amd64'
@@ -172,6 +168,8 @@ jobs:
           {
             ./dist/dexsql-${{ matrix.name }}${{ matrix.ext }} --version
             ./dist/dexsql-${{ matrix.name }}${{ matrix.ext }} --help
+            ./dist/dexsql-${{ matrix.name }}${{ matrix.ext }} extract licenses -o "$LOG_DIR/notices.txt"
+            test -s "$LOG_DIR/notices.txt"
           } > "$LOG_DIR/smoke.log" 2>&1
 
       - uses: actions/upload-artifact@v4
@@ -186,6 +184,7 @@ jobs:
           LOG_PASSWORD: ${{ secrets.BUILD_LOG_PASSWORD }}
         run: |
           mkdir -p "$LOG_DIR"
+          cp target/release.log target/release-check.tsv "$LOG_DIR" 2>/dev/null || true
           sevenzip="$(command -v 7z || command -v 7zz || true)"
           if [[ -z "$sevenzip" ]]; then
             brew install sevenzip > /dev/null 2>&1
