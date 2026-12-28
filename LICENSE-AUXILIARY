@@ -15,9 +15,10 @@ under the collective name "LSPosed":
 The MIT License applies to the covered documentation text and code examples
 whether supplied separately or embedded in the executable. It does not extend
 to the executable as a whole, the engine source code, or the implementation of
-the website or playground. The executable is governed by the DexSQL Binary
-License. Third-party materials retain their own applicable licenses; each
-grantor grants only rights it is entitled to grant.
+the website or playground. The executable and the compiled web engine are
+governed by the DexSQL Binary License.
+Third-party materials retain their own applicable licenses; each grantor grants
+only rights it is entitled to grant.
 
 --------------------------------------------------------------------------
 

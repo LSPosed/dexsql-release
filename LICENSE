@@ -1,14 +1,22 @@
 DexSQL Binary License
-Version 1.0
+Version 1.1
 
 Copyright (c) 2026 LSPosed
 
 1. Scope
 
 "Software" means the specific version of the DexSQL executable distributed
-with this License in compiled, object-code form. Documentation text and code
-examples are excluded from this definition, including when embedded in the
-executable.
+with this License in compiled, object-code form.
+Documentation text and code examples are excluded from this definition,
+including when embedded in the Software.
+
+"Web Engine" means the compiled WebAssembly engine and accompanying scripts
+that the Licensor publishes as part of the DexSQL website. The Web Engine is
+not part of the Software. Section 10 states the terms that apply to it.
+
+This License grants no rights in any other compiled form of DexSQL, including a
+library built into another product. Such a form may be used only under the terms
+supplied with it.
 
 "Licensor" means each copyright holder, or person or entity authorized by that
 holder, granting rights under this License under the collective name
@@ -21,7 +29,7 @@ LICENSE-AUXILIARY are licensed separately under the MIT License. This includes
 accompanying documentation, repository README files, embedded documentation
 text and code examples, and online documentation within that file's scope.
 This Binary License does not replace or restrict those separate permissions.
-The MIT license for embedded documentation does not extend to the executable
+The MIT license for embedded documentation does not extend to the Software
 as a whole or its implementation.
 
 DexSQL is proprietary, closed-source software. This License is not an
@@ -51,7 +59,7 @@ software. You may license your own software under terms of your choice.
 When distributing copies of the Software, including within a larger
 product, you must include this License in full and retain the applicable
 copyright, license, and third-party notices. These may be supplied in the
-executable itself, accompanying documentation, or legal notices of your
+Software itself, accompanying documentation, or legal notices of your
 product. Embedded notices must remain accessible to recipients.
 
 You must not misrepresent the origin of the Software or imply endorsement by
@@ -93,6 +101,8 @@ The executable embeds third-party copyright and license notices in compressed
 form. Run "dexsql extract licenses" to
 display them, or "dexsql extract licenses --output THIRD_PARTY_NOTICES" to
 export a readable copy. Extraction does not require a network connection.
+Notices for the Web Engine are supplied in a THIRD_PARTY_NOTICES file published
+with it.
 
 6. No trademark license
 
@@ -132,7 +142,7 @@ to this Section's application to their own conduct. Their permissions come
 directly from the relevant Licensors. Termination under this License does not
 affect separate permissions under LICENSE-AUXILIARY or third-party licenses.
 
-Sections 5, 6, and 8, this Section, and claims arising before termination
+Sections 5, 6, 8, 9, and 10, this Section, and claims arising before termination
 survive termination. Termination does not grant any additional rights.
 
 8. No warranty; limitation of liability
@@ -153,3 +163,39 @@ ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Nothing in this License excludes or limits liability or rights that applicable
 law does not permit to be excluded or limited.
+
+9. No reverse engineering
+
+Except as permitted below, you must not, and must not authorize or help
+anyone else to:
+
+(a) reverse engineer, decompile, or disassemble the Software, or otherwise
+    attempt to derive its source code, internal structure, algorithms, or
+    internal data formats from its compiled form; or
+(b) use information obtained in a manner prohibited by (a) to create, or help
+    create, software that reimplements or substitutes for the Software.
+
+This Section does not restrict:
+
+- acts that applicable law permits despite a contractual restriction,
+  including acts necessary for interoperability, but only to the extent that
+  law permits them;
+- acts that the license of a third-party component requires the Licensor to
+  permit, but only to the extent that license requires;
+- ordinary use of the Software, including benchmarking it, or use of its
+  public documentation under LICENSE-AUXILIARY; or
+- analysis of other software with the Software. This Section concerns the
+  Software itself, not the files you use it to examine.
+
+10. Web Engine
+
+You may load and run the Web Engine in a web browser through the website on
+which the Licensor publishes it, for any purpose, including commercial
+purposes. This includes the copies that the browser makes to run or cache it,
+including for offline use.
+
+No other permission is granted for the Web Engine. In particular, Sections 2
+and 3 do not apply to it, and you may not redistribute it, host it elsewhere,
+or embed it in another product.
+
+Sections 5 through 9 apply to the Web Engine as if it were the Software.

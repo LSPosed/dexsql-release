@@ -125,7 +125,7 @@ dexsql --help
 
 ## 许可证
 
-DexSQL 是 **LSPosed** 的闭源软件，采用 [DexSQL Binary License 1.0](LICENSE)，允许按许可免费用于个人和商业用途、集成及二进制分发。
+DexSQL 是 **LSPosed** 的闭源软件，采用 [DexSQL Binary License 1.1](LICENSE)，允许按许可免费用于个人和商业用途、集成及二进制分发。网页引擎只能通过 DexSQL 网站使用。除许可或适用法律允许的情形外，不得对它们进行逆向工程。
 
 公开的安装 Skill、基准测试材料和文档采用 [MIT 许可证](LICENSE-AUXILIARY)。
 

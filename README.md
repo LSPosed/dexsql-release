@@ -127,7 +127,7 @@ Repeat `--input` to query multiple files together. The same executable provides 
 
 ## License
 
-DexSQL is closed-source software from **LSPosed**, licensed under the [DexSQL Binary License 1.0](LICENSE). Personal and commercial use, integration, and binary redistribution are free under its terms.
+DexSQL is closed-source software from **LSPosed**, licensed under the [DexSQL Binary License 1.1](LICENSE). Personal and commercial use, integration, and binary redistribution are free under its terms. The web engine may only be used through the DexSQL website. Reverse engineering either of them is not permitted, except where the license or applicable law allows it.
 
 The public installation skill, benchmark materials, and documentation use the [MIT License](LICENSE-AUXILIARY).
 
