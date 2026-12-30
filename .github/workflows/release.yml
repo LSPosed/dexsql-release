@@ -157,11 +157,16 @@ jobs:
         if: matrix.zig
         run: python -m pip install cargo-zigbuild==0.25.1 ziglang==0.17.1 > "$LOG_DIR/zig.log" 2>&1
 
-      # Android binaries are linked by the runner's NDK and run on Android 6.0 and later.
-      - name: Select NDK linker
+      # Android binaries run on Android 6.0 and later. NDK r28 and later align
+      # them for devices with 16 KB pages. The runner's default NDK does not.
+      - name: Install NDK
         if: matrix.ndk
+        env:
+          NDK_VERSION: 30.0.16248370
         run: |
-          linker="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
+          set +o pipefail # yes ends with SIGPIPE
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > "$LOG_DIR/ndk.log" 2>&1
+          linker="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
           test -x "$linker"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$linker" >> "$GITHUB_ENV"
 
@@ -173,6 +178,11 @@ jobs:
           python scripts/release.py cli --target ${{ matrix.target }} --out staged > "$LOG_DIR/build.log" 2>&1
           mkdir -p dist
           cp staged/cli-${{ matrix.target }}/dexsql${{ matrix.ext }} dist/dexsql-${{ matrix.name }}${{ matrix.ext }}
+
+      - name: Check 16 KB page alignment
+        if: matrix.ndk
+        run: |
+          readelf -lW dist/dexsql-${{ matrix.name }} | awk '$1 == "LOAD" { n++; if ($NF != "0x4000") bad = 1 } END { exit bad || !n }'
 
       - name: Smoke test
         if: matrix.smoke || matrix.name == 'linux-amd64'
