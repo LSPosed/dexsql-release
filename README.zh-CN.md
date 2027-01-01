@@ -77,23 +77,25 @@ Windows 使用 `dexsql.exe`，JSON 路径中的反斜杠要转义，例如 `"D:\
 
 ### 一次真实的 MCP 会话
 
-AI agent 通过 DexSQL MCP 分析了 **抖音 40.7.0**（343 MiB，56 个 DEX）。我们把这次会话的分析目标在 DexSQL 0.1.1 和另外六个工具上重放：[rasc](https://github.com/MG1937/ASC/tree/rust)（ASC 的 Rust 实现）、[DexDec](https://github.com/asLody/dexdec)、[ddc](https://github.com/ejfkdev/ddc)、[JADX](https://github.com/skylot/jadx) API、[garlic](https://github.com/neocanable/garlic) 和 [droidsaw](https://github.com/droidsaw/droidsaw)。
+2027 年 1 月 1 日，我们在同一台 Windows 电脑上重放了一次 AI agent 分析 **抖音 40.7.0** 的会话。完成全部 17 项任务，[DexSQL 0.2.0 预发布版](https://github.com/LSPosed/dexsql-release/releases/tag/v0.2.0) 用一个 MCP 进程，耗时 **485 毫秒**。[rust_ASC 0.1.2-post1](https://github.com/MG1937/rust_ASC/releases/tag/v0.1.2-post1) 每一步都启动一个 CLI 进程，47 步共用 **4.63 秒**。两者均取 7 轮中位数。
 
-![抖音 40.7.0：七个工具打开一次后完成 10 个分析目标的总耗时，按启动与打开、工具内查询、第三方工具调用分段，对数坐标。](benchmarks/agent-audit/charts/total.svg)
+![抖音 40.7.0 上首次完成 10 项共同任务的耗时和预期字样命中情况。](benchmarks/agent-audit/charts/total.svg)
 
-打开 APK 一次并完成 10 个目标，DexSQL 用时 0.71 s，rasc 1.69 s，DexDec 16 s，其余工具在 75 s 到 449 s 之间。DexSQL 每次会话只打开一次 APK（0.38 s）；rasc 没有打开步骤，但每一步都重新读取 APK，所以只问一个问题时 rasc 更快结束。部分工具的输出没有包含全部预期证据，这些缺失还在核对中。每个目标的数据、各工具的接口、测试方法和脚本见[重放报告](benchmarks/agent-audit/README.md)。
+其中 10 项任务也在其他工具上重放过。首次执行这 10 项任务，DexSQL 用时 **0.41 秒**，rust_ASC 用时 **2.72 秒**，Python ASC 用时 **16.96 秒**。DexSQL 有 9 项输出包含全部预期字样，两个版本的 ASC 都命中相同的 8 项。新增的 [RDX 1.2.0](https://github.com/Ch0pin/rdx/releases/tag/v1.2.0) 用时 **133.87 秒**，其中读取清单失败，其余 9 项均命中。JADX API 的堆上限调到 8.5 GiB 后，耗时 **148.16 秒**，命中 9 项。JADX-MCP 有一次调用超过 60 秒，未完成全部任务，未计入图表。
+
+Java 和 smali 对同一操作的写法可能不同。各工具的版本、缺失的字样、逐项耗时和复现步骤见[重放报告](benchmarks/agent-audit/README.md)。
 
 ### QQ 上的固定查询
 
-在同一份 **QQ 9.3.55**（约 372 MiB）上跑了 8 条查询：类与方法定位、字符串引用、直接调用者、两跳调用链，以及几种组合条件。对比工具包括 [JADX](https://github.com/skylot/jadx)、[zinja-coder 的 JADX-MCP](https://github.com/zinja-coder/jadx-ai-mcp)、[ASC](https://github.com/MG1937/ASC)、[DexDec](https://github.com/asLody/dexdec)、[ddc](https://github.com/ejfkdev/ddc)、[garlic](https://github.com/neocanable/garlic) 和 [droidsaw](https://github.com/droidsaw/droidsaw)。
+在 **QQ 9.3.55**（约 372 MiB，41 个 DEX）上测试了 8 条查询，覆盖类和方法定位、字符串引用、直接调用者、两跳调用链和组合条件。本次下载的原版安装包签名验证通过。整包哈希与旧样本不同，8 组 DexSQL 查询的结果数量和哈希均与旧记录一致。
 
-![八种工具从进程启动、加载准备到首次类定位的总耗时。](benchmarks/charts/startup.svg)
+![各工具从进程启动、加载准备到首次类定位的总耗时。](benchmarks/charts/startup.svg)
 
-启动耗时包含进程启动、加载准备和首次精确类定位，取三轮中位数。测试未清空操作系统文件缓存。
+从启动进程到首次精确定位一个类，rust_ASC 用时 **78 毫秒**，DexSQL 用时 **161 毫秒**，JADX API 用时 **99.85 秒**。加载后再次查询同一个类，DexSQL 用时 **0.64 毫秒**，JADX API 用时 **23.17 毫秒**。rust_ASC CLI 每次查询都重新启动进程。
 
-![QQ 9.3.55：八种工具的类、方法名和字符串引用查询耗时。](benchmarks/charts/warm.svg)
+![QQ 9.3.55：各工具的类、方法名和字符串引用查询耗时。](benchmarks/charts/warm.svg)
 
-查询取三轮准备后、共 9 次重复执行的中位数；garlic 每次调用都重启 MCP，耗时已计入。droidsaw CLI 取 3 次独立调用，每次都包含加载。每项查询只用一张从零开始的线性图，超出范围的柱子截断，用箭头标记并注明实际耗时。**斜线长柱表示查询在 60 秒内未完成。** 灰字注明缺少可比结果的原因。
+查询取重复执行的中位数。garlic 每次调用都重启 MCP，耗时已计入。每项查询只用一张从零开始的线性图，超出范围的柱子截断，用箭头标记并注明实际耗时。 JADX-MCP 的方法名搜索在 60 秒时超时，用斜线标出。灰字注明缺少可比结果的原因。
 
 <details>
 <summary>调用链和组合条件</summary>
@@ -102,15 +104,15 @@ AI agent 通过 DexSQL MCP 分析了 **抖音 40.7.0**（343 MiB，56 个 DEX）
 
 ![字符串与调用交集、四条件筛选和复杂集合查询耗时。](benchmarks/charts/compound.svg)
 
-直接调用者和两跳调用者分别返回 15、16 个方法；三条组合查询各返回 1 个方法。所有已完成并绘柱的结果集合都经过核对。JADX 原生测试直接读元数据和 DEX 指令，没有为了查引用而反编译整个 APK。
+直接调用者和两跳调用者分别返回 15、16 个方法。三条组合查询各返回 1 个方法。所有已完成并绘柱的结果集合都经过核对。JADX 原生测试直接读元数据和 DEX 指令，没有为了查引用而反编译整个 APK。
 
 </details>
 
 ![加载与类定位流程、整轮查询的进程树内存峰值。](benchmarks/charts/memory.svg)
 
-内存按 50 ms 轮询间隔采样，包含整个进程树。浅色柱是统一的“加载并定位一个类”流程，深色柱是各工具实际执行用例的峰值。RSS 汇总工作集时可能重复计算共享页；私有提交内存、加载完成时的占用也保存在结果里。
+内存按 50 ms 轮询间隔采样，包含整个进程树。浅色柱是统一的“加载并定位一个类”流程，深色柱是各工具实际执行用例的峰值。RSS 汇总工作集时可能重复计算共享页。私有提交内存、加载完成时的占用也保存在结果里。
 
-这组查询里，DexDec 的引用缓存让重复调用者查询比 DexSQL 更快；droidsaw 的 MCP 因固定解析预算拒绝加载，图中使用它的 CLI。首次查询、准备时间、接口差异、完整 SQL、结果哈希和复现脚本都在[测试报告](benchmarks/README.md)中。
+查询直接调用者时，DexDec 首次用时 1,709 毫秒，命中缓存后只需 0.48 毫秒。RDX 首次用时 33.36 秒，重复查询用时 31.74 毫秒。DexSQL 分别为 24.06 毫秒和 1.18 毫秒。各工具的版本、首次耗时、缺测原因、结果哈希和复现脚本见[QQ 测试报告](benchmarks/README.md)。
 
 ## CLI
 

@@ -1,7 +1,7 @@
 {
   "apk": "C:/inputs/QQ_9.3.55.apk",
   "dexsql": "C:/tools/dexsql.exe",
-  "jadx_jar": "C:/tools/jadx-1.5.6-all.jar",
+  "jadx_jar": "C:/tools/jadx-1.5.7-all.jar",
   "probe_classes": "C:/bench/classes",
   "jadx_config": "C:/bench/jadx-config",
   "mcp_python": "C:/bench/jadx-mcp-venv/Scripts/python.exe",
@@ -11,8 +11,8 @@
   "garlic": "C:/tools/garlic-win64.exe",
   "duckdb": "C:/tools/duckdb/duckdb.exe",
   "asc_python": "C:/bench/asc-venv/Scripts/python.exe",
-  "droidsaw": "C:/bench/droidsaw/bin/droidsaw-mcp.exe",
-  "droidsaw_cli": "C:/bench/droidsaw/bin/droidsaw.exe",
+  "rasc": "C:/tools/rust_ASC-windows-x86_64.exe",
+  "rdx": "C:/tools/rdx.exe",
   "threads": 8,
   "timeout": 60
 }

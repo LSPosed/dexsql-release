@@ -79,23 +79,25 @@ The server provides its schema and documentation through MCP resources. APK pars
 
 ### A real MCP session
 
-An AI agent analyzed **Douyin 40.7.0** (343 MiB, 56 DEX files) through the DexSQL MCP server. We replayed its analysis goals on DexSQL 0.1.1 and six other tools: [rasc](https://github.com/MG1937/ASC/tree/rust) (the Rust implementation of ASC), [DexDec](https://github.com/asLody/dexdec), [ddc](https://github.com/ejfkdev/ddc), the [JADX](https://github.com/skylot/jadx) API, [garlic](https://github.com/neocanable/garlic) and [droidsaw](https://github.com/droidsaw/droidsaw).
+We replayed 17 goals from an agent's analysis of **Douyin 40.7.0** on January 1, 2027. [DexSQL 0.2.0 pre-release](https://github.com/LSPosed/dexsql-release/releases/tag/v0.2.0) completed the full session in **485 ms** using one MCP process. [rust_ASC 0.1.2-post1](https://github.com/MG1937/rust_ASC/releases/tag/v0.1.2-post1) took **4.63 s** using a new CLI process for each of the 47 steps. Both times are medians of seven runs on the same Windows laptop.
 
-![Douyin 40.7.0: seven tools, open once then 10 analysis goals, split into start-up, queries and third-party tool calls, log scale.](benchmarks/agent-audit/charts/total.svg)
+![Douyin 40.7.0 first-pass times and evidence counts for ten shared goals.](benchmarks/agent-audit/charts/total.svg)
 
-Opening the APK once and answering 10 goals took 0.71 s with DexSQL, 1.69 s with rasc, 16 s with DexDec and from 75 s to 449 s with the others. DexSQL pays 0.38 s to open the APK once per session; rasc has no open but rereads the APK in every step, so a session with a single question finishes sooner with rasc. Some tools did not show all expected evidence; those misses are still under review. See the [replay report](benchmarks/agent-audit/README.md) for every goal, each tool's interface, the method and the harness.
+For the ten goals shared with other tools, DexSQL took **0.41 s** while rust_ASC took **2.72 s** and Python ASC took **16.96 s**. DexSQL returned all expected tokens for 9 goals. Both ASC versions did so for the same 8 goals. We also tested [RDX 1.2.0](https://github.com/Ch0pin/rdx/releases/tag/v1.2.0). It took **133.87 s** including a failed manifest read. The other nine goals matched all tokens. With an 8.5 GiB heap, the JADX API took **148.16 s** and matched 9 goals. A JADX-MCP call timed out after 60 s, so the chart omits its incomplete run.
+
+A literal Java phrase may be absent from equivalent smali. The [replay report](benchmarks/agent-audit/README.md) lists missing tokens, versions, measurements and reproduction steps.
 
 ### Fixed queries on QQ
 
-Eight queries run against the same **QQ 9.3.55** APK, about 372 MiB: class and method lookup, string references, direct and two-hop callers, and compound predicates. The comparison includes [JADX](https://github.com/skylot/jadx), [zinja-coder's JADX-MCP](https://github.com/zinja-coder/jadx-ai-mcp), [ASC](https://github.com/MG1937/ASC), [DexDec](https://github.com/asLody/dexdec), [ddc](https://github.com/ejfkdev/ddc), [garlic](https://github.com/neocanable/garlic), and [droidsaw](https://github.com/droidsaw/droidsaw).
+We used **QQ 9.3.55** (372 MiB, 41 DEX files) for eight searches across classes, methods, string references, callers and compound predicates. All eight DexSQL result sets matched the October benchmark, even though the signed APK from this distribution channel had a different file hash.
 
-![Process startup, preparation and first class lookup across eight tools.](benchmarks/charts/startup.svg)
+![Process startup, preparation and first class lookup by tool.](benchmarks/charts/startup.svg)
 
-Startup time includes process launch, loading and preparation, and the first exact class lookup; values are medians of three runs. The OS file cache was not flushed.
+From a fresh process to the first exact class result, rust_ASC took **78 ms**, DexSQL **161 ms** and the JADX API **99.85 s**. With the dataset open, DexSQL repeated this lookup in **0.64 ms** and the JADX API in **23.17 ms**. The rust_ASC CLI starts a new process for every query.
 
-![QQ 9.3.55: class, method-name and string-reference query times across eight tools.](benchmarks/charts/warm.svg)
+![QQ 9.3.55: class, method-name and string-reference query times by tool.](benchmarks/charts/warm.svg)
 
-Queries use the median of nine repeats across three prepared workflows. garlic restarts MCP for each call; that cost is included. droidsaw CLI uses three separate invocations, each including loading. Each query uses one linear chart starting at zero. Bars exceeding the axis limit are clipped, marked with an arrow and labeled with their actual time. **Hatched bars mean the query did not finish within 60 seconds.** Gray entries explain missing comparisons.
+Charts show median repeated-query times. garlic restarts MCP for each call. Its times include that cost. Each query uses one linear chart starting at zero. Bars exceeding the axis limit are clipped, marked with an arrow and labeled with their actual time. The hatched bar marks the 60 s timeout for JADX-MCP method search. Gray entries explain missing comparisons.
 
 <details>
 <summary>Call chains and compound predicates</summary>
@@ -112,7 +114,7 @@ Direct and two-hop queries return 15 and 16 methods. Each compound query returns
 
 Memory uses a 50 ms polling wait across the whole process tree. Light bars cover the common load-and-class-lookup workflow; dark bars cover each tool's executed cases. Summed RSS can count shared pages more than once. Private committed memory and the footprint at readiness are also recorded.
 
-DexDec's reference cache makes its repeated caller query faster than DexSQL in this run. droidsaw's MCP rejects the input under its fixed parse budget, so its CLI is plotted. See the [report](benchmarks/README.md) for first-query and preparation times, interface differences, SQL, result hashes and reproduction scripts.
+DexDec's direct caller lookup took 1,709 ms on first use and 0.48 ms on repeat. RDX took 33.36 s on first use and 31.74 ms on repeat. DexSQL took 24.06 ms and 1.18 ms respectively. See the [QQ report](benchmarks/README.md) for versions, first-use times, missing comparisons, checksums and scripts.
 
 ## CLI
 

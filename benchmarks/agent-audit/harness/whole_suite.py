@@ -2,7 +2,7 @@
 """Time the complete 17-goal suite end to end for DexSQL and rasc.
 
 DexSQL: one new MCP process per trial (initialize, open_dataset, every goal, close).
-rasc: every supported CLI step of every goal as a fresh process (it has no session mode).
+rasc: every supported CLI step of every goal as a fresh process.
 The class inventory goal is excluded on both sides (see README).
 
 Environment: APK, DEXSQL, RASC, DEXSQL_THREADS (default 16), RASC_THREADS (default 12).

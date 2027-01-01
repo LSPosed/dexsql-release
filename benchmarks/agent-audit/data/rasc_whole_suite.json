@@ -1,44 +1,44 @@
 {
- "threads": 12,
+ "threads": 16,
  "excluded": [
   "class_inventory"
  ],
  "trials": [
   {
    "trial": 1,
-   "total_process_ms": 3058.7072080234066,
+   "total_process_ms": 5080.165700055659,
    "process_count": 47
   },
   {
    "trial": 2,
-   "total_process_ms": 3064.327041967772,
+   "total_process_ms": 4818.233200116083,
    "process_count": 47
   },
   {
    "trial": 3,
-   "total_process_ms": 2979.3929579900578,
+   "total_process_ms": 4759.76589997299,
    "process_count": 47
   },
   {
    "trial": 4,
-   "total_process_ms": 3073.662458045874,
+   "total_process_ms": 4581.404499942437,
    "process_count": 47
   },
   {
    "trial": 5,
-   "total_process_ms": 3067.9354580352083,
+   "total_process_ms": 4629.028999945149,
    "process_count": 47
   },
   {
    "trial": 6,
-   "total_process_ms": 3150.855167012196,
+   "total_process_ms": 4382.875500014052,
    "process_count": 47
   },
   {
    "trial": 7,
-   "total_process_ms": 3100.8153329603374,
+   "total_process_ms": 4534.020199906081,
    "process_count": 47
   }
  ],
- "median_total_process_ms": 3067.9354580352083
+ "median_total_process_ms": 4629.028999945149
 }
