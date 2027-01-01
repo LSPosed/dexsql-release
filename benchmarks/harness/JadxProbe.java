@@ -54,13 +54,14 @@ public class JadxProbe {
     static void emit(Object value) { System.out.println("BENCH_JSON:" + JSON.toJson(value)); System.out.flush(); }
     public static void main(String[] args) throws Exception {
         if (args[0].equals("gui")) {
+            GuiConfigLocale.load();
             var adapter = JadxSettings.buildConfigAdapter();
             var data = JadxCLIArgs.processArgs(new String[]{"-j", args[2], "--rename-flags", "none", "--use-source-name-as-class-name-alias", "never", "--deobf-cfg-file-mode", "ignore", args[1]}, new JadxSettingsData(), adapter);
             var settings = new JadxSettings(adapter);
             settings.loadSettingsData(data);
             settings.setCheckForUpdates(false);
             settings.setAutoStartJobs(false);
-            NLS.setLocale(settings.getLangLocale());
+            GuiConfigLocale.checkConfig(data);
             SwingUtilities.invokeLater(() -> {
                 LafManager.init(settings);
                 settings.getFontSettings().updateDefaultFont();

@@ -1,5 +1,6 @@
 """Render the session chart from the published Douyin replay measurements."""
 import argparse, json, math
+from itertools import accumulate
 from pathlib import Path
 import matplotlib
 matplotlib.use('Agg')
@@ -35,18 +36,18 @@ def geomean(xs):
 
 def load():
     data = ROOT / 'data'
-    dx = json.loads((data / 'dexsql_benchmark.json').read_text())
-    rs = json.loads((data / 'rasc_benchmark.json').read_text())
-    conf = json.loads((data / 'dexsql_thread_confirmation.json').read_text())
-    whole = json.loads((data / 'dexsql_whole_suite.json').read_text())
-    rwhole = json.loads((data / 'rasc_whole_suite.json').read_text())
+    dx = json.loads((data / 'dexsql_benchmark.json').read_text(encoding='utf-8'))
+    rs = json.loads((data / 'rasc_benchmark.json').read_text(encoding='utf-8'))
+    whole = json.loads((data / 'dexsql_whole_suite.json').read_text(encoding='utf-8'))
+    rwhole = json.loads((data / 'rasc_whole_suite.json').read_text(encoding='utf-8'))
     goals = list(dx['scenarios'])
     hot = [dx['scenarios'][g]['median_wall_ms'] for g in goals]
     rasc = [rs['scenarios'][g]['median_end_to_end_ms'] for g in goals]
-    rasc_nostart = [max(rs['scenarios'][g]['median_minus_startup_ms_estimate'], 1e-3) for g in goals]
-    opens = list(dx['thread_sweep']['16']['samples']['open_ms']) + list(conf['rows']['16']['samples']['open_ms'])
-    return dict(goals=goals, hot=hot, rasc=rasc, rasc_nostart=rasc_nostart,
-                open_ms=sorted(opens)[len(opens) // 2 - 1:len(opens) // 2 + 1], whole=whole, rwhole=rwhole,
+    dx_first = [dx['validation'][g]['wall_ms'] for g in goals]
+    rs_first = [sum(rs['validation'][g]['step_ms']) for g in goals]
+    return dict(goals=goals, hot=hot, rasc=rasc,
+                dx_first=dx_first, rs_first=rs_first, open_ms=whole['medians']['open_ms'],
+                whole=whole, rwhole=rwhole,
                 startup=dx['startup'], rasc_start=rs['startup_median_ms'])
 
 
@@ -67,69 +68,64 @@ def bars(ax, rows, limit, title):
 def render(args):
     m = load()
     style()
-    open_ms = sum(m['open_ms']) / 2
+    open_ms = m['open_ms']
     n = len(m['goals'])
     fig = plt.figure(figsize=(11, 13.4))
     gs = fig.add_gridspec(3, 1, height_ratios=[1.0, 1.0, 1.5], hspace=.55, left=.27, right=.94, top=.875, bottom=.11)
     fig.text(.045, .965, 'Douyin 40.7.0 · replay of a real MCP session', fontsize=20, weight='bold', va='top')
-    fig.text(.045, .935, f'{n} analysis goals, 47 tool calls · DexSQL 0.1.1 (one MCP session) vs rasc (one CLI process per step)',
+    fig.text(.045, .935, f'{n} analysis goals, 47 tool calls · DexSQL 0.2.0 pre (one MCP session) vs rust_ASC (one CLI process per step)',
              fontsize=11, color=MUTED, va='top')
 
-    init = m['startup']['mcp_initialize_median_ms']
     per_goal = [
-        ('Hot · DexSQL', geomean(m['hot']), DEXSQL, 'dataset already open'),
-        ('Hot · rasc', geomean(m['rasc_nostart']), RASC, 'process start excluded; reads the APK'),
-        ('Cold · DexSQL', geomean([init + open_ms + h for h in m['hot']]), DEXSQL, 'start MCP + open APK + goal'),
-        ('Cold · rasc', geomean(m['rasc']), RASC, 'new process for every step'),
+        ('Repeated · DexSQL', geomean(m['hot']), DEXSQL, 'dataset already open'),
+        ('Repeated · rust_ASC', geomean(m['rasc']), RASC, 'includes CLI startup'),
+        ('First pass · DexSQL', geomean(m['dx_first']), DEXSQL, 'first use in session'),
+        ('First pass · rust_ASC', geomean(m['rs_first']), RASC, 'new process per step'),
     ]
-    bars(fig.add_subplot(gs[0]), per_goal, 640, 'Per goal · geometric mean of 17 goals')
+    bars(fig.add_subplot(gs[0]), per_goal, 1.75 * max(row[1] for row in per_goal), 'Per goal · geometric mean of 17 goals')
 
     w = m['whole']['medians']
     setup = [
         ('DexSQL · open APK', open_ms, DEXSQL, 'once per session'),
         ('DexSQL · start MCP server', m['startup']['mcp_initialize_median_ms'], DEXSQL, None),
-        ('rasc · start process', m['rasc_start'], RASC, 'each step reads the APK itself'),
+        ('rust_ASC · CLI start (est.)', m['rasc_start'], RASC, 'measured with --help'),
         ('DexSQL · whole session', w['total_process_ms'], DEXSQL, f"open {w['open_ms']:.0f} + goals {w['hot_suite_ms']:.0f}"),
-        ('rasc · whole session', m['rwhole']['median_total_process_ms'], RASC, '47 processes'),
+        ('rust_ASC · whole session', m['rwhole']['median_total_process_ms'], RASC, '47 processes'),
     ]
-    bars(fig.add_subplot(gs[1]), setup, 3900, 'Opening and the whole 17-goal session')
+    bars(fig.add_subplot(gs[1]), setup, 1.50 * max(row[1] for row in setup), 'Opening and the whole 17-goal session')
 
     ax = fig.add_subplot(gs[2])
     decorate(ax, grid='y')
-    ax.set_title('Cumulative time as questions accumulate', loc='left', fontsize=13, weight='bold', pad=10)
-    mean_hot = sum(m['hot']) / n
-    mean_rasc = sum(m['rasc']) / n
-    xs = list(range(0, 41))
-    ax.plot(xs, [open_ms + x * mean_hot for x in xs], color=DEXSQL, linewidth=2.4, label='DexSQL: open once, then hot goals')
-    ax.plot(xs, [x * mean_rasc for x in xs], color=RASC, linewidth=2.4, label='rasc: every goal from a new process')
-    cross = open_ms / (mean_rasc - mean_hot)
-    ax.axvline(cross, color='#bac2ca', linewidth=1, linestyle='--', zorder=1)
-    ax.annotate(f'break-even ≈ {cross:.1f} goals', (cross, open_ms + cross * mean_hot), xytext=(-6, 95), ha="left",
-                textcoords='offset points', fontsize=10, color=MUTED)
-    for x in (n, 40):
-        for y, color in ((open_ms + x * mean_hot, DEXSQL), (x * mean_rasc, RASC)):
-            ax.plot(x, y, 'o', color=color, markersize=5)
-            ax.annotate(f'{y / 1000:.2f} s', (x, y), xytext=(-8, 8), textcoords='offset points', ha='right', fontsize=10, color=color)
-    ax.set_xlim(0, 41)
-    ax.set_ylim(0, 40 * mean_rasc * 1.08)
-    ax.set_xlabel('Goals asked in one session (mean goal time from this replay)', fontsize=10, labelpad=5)
+    ax.set_title('First pass in replay order', loc='left', fontsize=13, weight='bold', pad=10)
+    xs = range(n + 1)
+    start = m['startup']['mcp_initialize_median_ms'] + open_ms
+    for values, base, color, label in [
+        (m['dx_first'], start, DEXSQL, 'DexSQL including start and open'),
+        (m['rs_first'], 0, RASC, 'rust_ASC CLI including process starts'),
+    ]:
+        ys = list(accumulate(values, initial=base))
+        ax.plot(xs, ys, color=color, linewidth=2.2, label=label, marker='o', markersize=4)
+        ax.annotate(f'{ys[-1] / 1000:.2f} s', (n, ys[-1]), xytext=(-5, 8), textcoords='offset points',
+                    ha='right', fontsize=10, color=color)
+    ax.set_xticks(xs)
+    ax.set_ylim(0, sum(m['rs_first']) * 1.12)
+    ax.set_xlabel('Goals completed in one pass', fontsize=10, labelpad=5)
     ax.set_ylabel('Cumulative milliseconds', fontsize=10)
     ax.legend(loc='upper left', frameon=False, fontsize=10)
-
-    notes = ['Apple M3 Pro, macOS 26.5.1, warm OS file cache. Medians of 7 randomized runs; DexSQL open is the median of 8 runs (16 threads).',
-             'DexSQL opens the APK once per session. rasc has no session mode, so each step starts a process and reads the APK again.',
-             'Hot excludes start-up on both sides; cold includes it on both sides. The line chart extrapolates from mean goal times.']
+    notes = ['Windows 11 · Ryzen 7 7840H · file cache retained. Seven trials for repeated goals and whole sessions.',
+             'First-pass goal times include output capture. DexSQL starts and opens once. rust_ASC runs a new CLI process per step.',
+             'The CLI startup estimate is shown separately. No time is subtracted from observed results.']
     for i, line in enumerate(notes):
         fig.text(.045, .05 - i * .014, line, fontsize=9, color=MUTED)
     (ROOT / 'charts').mkdir(exist_ok=True)
     svg = ROOT / 'charts' / 'session.svg'
     fig.savefig(svg, metadata={'Date': None, 'Title': 'session'}, facecolor='white')
-    svg.write_text('\n'.join(line.rstrip() for line in svg.read_text(encoding='utf-8').splitlines()) + '\n', encoding='utf-8')
+    svg.write_text('\n'.join(line.rstrip() for line in svg.read_text(encoding='utf-8').splitlines()) + '\n', encoding='utf-8', newline='\n')
     if args.preview_dir:
         args.preview_dir.mkdir(parents=True, exist_ok=True)
         fig.savefig(args.preview_dir / 'session.png', dpi=110)
     plt.close(fig)
-    print('open', open_ms, 'cross', cross, [round(r[1], 1) for r in per_goal])
+    print('open', open_ms, [round(r[1], 1) for r in per_goal])
 
 
 def render_goals(args):
@@ -137,7 +133,7 @@ def render_goals(args):
     from matplotlib.patches import Patch
     m = load()
     style()
-    open_ms = sum(m['open_ms']) / 2
+    open_ms = m['open_ms']
     start = m['startup']['mcp_initialize_median_ms'] + open_ms
     rows = [('All 17 goals · geometric mean', geomean(m['hot']), geomean(m['rasc']))]
     rows += list(zip(m['goals'], m['hot'], m['rasc']))
@@ -145,7 +141,7 @@ def render_goals(args):
     fig, ax = plt.subplots(figsize=(11, height))
     fig.subplots_adjust(left=.3, right=.95, top=1 - 1.75 / height, bottom=1.25 / height)
     fig.text(.045, 1 - .3 / height, 'Douyin 40.7.0 · time per analysis goal', fontsize=20, weight='bold', va='top')
-    fig.text(.045, 1 - .78 / height, 'Replay of a real MCP session · DexSQL 0.1.1 vs rasc · medians of 7 runs · lower is better',
+    fig.text(.045, 1 - .78 / height, 'Replay of a real MCP session · DexSQL 0.2.0 pre vs rust_ASC · medians of 7 runs · lower is better',
              fontsize=11, color=MUTED, va='top')
     decorate(ax)
     bar = .34
@@ -163,19 +159,19 @@ def render_goals(args):
     ax.get_yticklabels()[0].set_weight('bold')
     ax.axhline(.5, color='#bac2ca', linewidth=.8)
     ax.set_ylim(len(rows) - .45, -.55)
-    ax.set_xlim(0, 480)
+    ax.set_xlim(0, 1.2 * max(max(m["rasc"]), max(m["hot"]) + start))
     ax.set_xlabel('Milliseconds · linear scale from zero', fontsize=10, labelpad=5)
     fig.legend(handles=[Patch(facecolor=DEXSQL, label='DexSQL query, dataset open'),
                         Patch(facecolor=DEXSQL, alpha=.22, label=f'DexSQL start + open APK, {start:.0f} ms once per session'),
-                        Patch(facecolor=RASC, label='rasc, new process per step')],
+                        Patch(facecolor=RASC, label='rust_ASC CLI per step')],
                loc='upper left', bbox_to_anchor=(.04, 1 - 1.05 / height), ncol=3, frameon=False, fontsize=10)
-    notes = ['Labels on DexSQL bars give the query time only; the light segment is the one-time start-up, the same for every row.',
-             'rasc has no session mode: its bar includes process start and reading the APK for every step. Apple M3 Pro, warm OS file cache.']
+    notes = ['DexSQL labels show query time. The light segment shows the one-time startup cost on each row.',
+             'Each rust_ASC CLI step includes process start and APK reads. Windows 11 · Ryzen 7 7840H · file cache retained.']
     for i, line in enumerate(notes):
         fig.text(.045, (.62 - i * .3) / height, line, fontsize=9, color=MUTED)
     svg = ROOT / 'charts' / 'goals.svg'
     fig.savefig(svg, metadata={'Date': None, 'Title': 'goals'}, facecolor='white')
-    svg.write_text('\n'.join(line.rstrip() for line in svg.read_text(encoding='utf-8').splitlines()) + '\n', encoding='utf-8')
+    svg.write_text('\n'.join(line.rstrip() for line in svg.read_text(encoding='utf-8').splitlines()) + '\n', encoding='utf-8', newline='\n')
     if args.preview_dir:
         fig.savefig(args.preview_dir / 'goals.png', dpi=110)
     plt.close(fig)
@@ -192,18 +188,20 @@ COMMON = ['manifest_exported_components', 'ttdownloader_provider_db', 'microgame
 def tool_rows():
     """Open, first pass over the 10 common goals, and third-party calls for every tool."""
     data = ROOT / 'data'
-    dx = json.loads((data / 'dexsql_benchmark.json').read_text())
-    rs = json.loads((data / 'rasc_benchmark.json').read_text())
+    dx = json.loads((data / 'dexsql_benchmark.json').read_text(encoding='utf-8'))
+    rs = json.loads((data / 'rasc_benchmark.json').read_text(encoding='utf-8'))
     m = load()
-    rows = [('DexSQL 0.1.1', {'open': m['startup']['mcp_initialize_median_ms'] + sum(m['open_ms']) / 2,
-                              'query': sum(dx['validation'][g]['wall_ms'] for g in COMMON), 'external': 0.0}, 10, 'MCP session'),
-            ('rasc (ASC rust)', {'open': 0.0, 'query': sum(sum(rs['validation'][g]['step_ms']) for g in COMMON), 'external': 0.0},
+    rows = [('DexSQL 0.2.0 pre', {'open': m['startup']['mcp_initialize_median_ms'] + m['open_ms'],
+                              'query': sum(dx['validation'][g]['wall_ms'] for g in COMMON), 'external': 0.0},
+             sum(not dx['validation'][g]['missing_tokens'] for g in COMMON), 'MCP session'),
+            ('rust_ASC 0.1.2-post1', {'open': 0.0, 'query': sum(sum(rs['validation'][g]['step_ms']) for g in COMMON), 'external': 0.0},
              sum(not rs['validation'][g]['missing_tokens'] for g in COMMON), 'CLI process per step')]
-    labels = {'dexdec': ('DexDec 1.0.2', 'MCP session'), 'jadx-api': ('JADX 1.5.6 API', 'resident JVM'),
-              'ddc': ('ddc 0.1.29', 'MCP'), 'garlic': ('garlic 1.8', 'MCP + prepared DuckDB'),
-              'droidsaw': ('droidsaw 2.0.0', 'CLI process per step')}
+    labels = {'asc': ('Python ASC 0.1.2.post6', 'CLI process per step'),
+              'jadx-api': ('JADX 1.5.7 API', 'Resident JVM'),
+              'dexdec': ('DexDec 1.0.2', 'MCP session'), 'rdx': ('RDX 1.2.0', 'headless MCP'),
+              'ddc': ('ddc 0.1.35', 'MCP'), 'garlic': ('garlic 1.8', 'MCP + prepared DuckDB')}
     for key, (label, mode) in labels.items():
-        d = json.loads((data / 'tools' / f'{key}.json').read_text())
+        d = json.loads((data / 'tools' / f'{key}.json').read_text(encoding='utf-8'))
         calls = [c for g in COMMON for c in d['first_use'][g]['calls']]
         opened = (d.get('initialize_ms') or 0) + (d.get('open_ms') or 0) + (d.get('preparation') or {}).get('elapsed_ms', 0)
         parts = {'open': opened,
@@ -220,12 +218,12 @@ def render_total(args):
     rows = tool_rows()
     height = 3.0 + .78 * len(rows)
     fig, ax = plt.subplots(figsize=(11, height))
-    fig.subplots_adjust(left=.19, right=.8, top=1 - 1.85 / height, bottom=1.75 / height)
+    fig.subplots_adjust(left=.24, right=.78, top=1 - 1.85 / height, bottom=1.75 / height)
     fig.text(.045, 1 - .3 / height, 'Douyin 40.7.0 · open once, then 10 analysis goals', fontsize=20, weight='bold', va='top')
-    fig.text(.045, 1 - .78 / height, 'Replay of a real MCP reverse-engineering session · each goal answered once · log scale · lower is better',
+    fig.text(.045, 1 - .78 / height, 'First pass · log time axis · lower is better · evidence counts goals with all expected tokens',
              fontsize=11, color=MUTED, va='top')
     decorate(ax)
-    xmin = 100
+    xmin = 10
     for y, (name, parts, evidence, mode) in enumerate(rows):
         left = xmin
         total = 0.0
@@ -237,29 +235,28 @@ def render_total(args):
             right = max(total, xmin * 1.02)
             ax.barh(y, right - left, left=left, height=.56, color=color, zorder=3)
             left = right
-        detail = ' + '.join(f"{parts[k] / 1000:.2f}" for k, _, _ in SEGMENTS if parts[k] > 0)
         ax.annotate(f'{total / 1000:,.2f} s', (total, y), xytext=(6, 4), textcoords='offset points', va='bottom', fontsize=10.5,
                     weight='bold' if name.startswith('DexSQL') else 'normal')
         ax.annotate(f'{mode} · evidence {evidence}/10', (total, y), xytext=(6, -3), textcoords='offset points', va='top',
                     fontsize=8.6, color=MUTED)
     ax.set_xscale('log')
     ax.set_xlim(xmin, 2e6)
-    ticks = [100, 1000, 10000, 100000, 1000000]
-    ax.set_xticks(ticks, ['0.1 s', '1 s', '10 s', '100 s', '1000 s'])
+    ticks = [10, 100, 1000, 10000, 100000, 1000000]
+    ax.set_xticks(ticks, [f'{ms / 1000:g} s' for ms in ticks])
     ax.minorticks_off()
     ax.set_yticks(range(len(rows)), [r[0] for r in rows], fontsize=10.5)
     ax.set_ylim(len(rows) - .45, -.55)
     ax.set_xlabel('Total time · log scale', fontsize=10, labelpad=5)
     fig.legend(handles=[Patch(facecolor=c, label=l) for _, l, c in SEGMENTS], loc='upper left',
                bbox_to_anchor=(.04, 1 - 1.1 / height), ncol=3, frameon=False, fontsize=10)
-    notes = ['On a log scale segment lengths are not proportional; totals and the split are in the report table.',
-             'Evidence counts goals whose expected evidence tokens appeared; misses are under review and may be Java vs smali wording.',
-             'Apple M3 Pro, warm OS file cache. droidsaw has one pass; the others are first passes from runs with 3 or 7 repeats.']
+    notes = ['The time axis is logarithmic. The report lists the duration of each stage.',
+             'RDX failed to read the manifest. JADX-MCP timed out before completing the ten goals and is omitted.',
+             'Windows 11 · Ryzen 7 7840H · file cache retained. Java and smali can express the same operation differently.']
     for i, line in enumerate(notes):
         fig.text(.045, (.9 - i * .27) / height, line, fontsize=9, color=MUTED)
     svg = ROOT / 'charts' / 'total.svg'
     fig.savefig(svg, metadata={'Date': None, 'Title': 'total'}, facecolor='white')
-    svg.write_text('\n'.join(line.rstrip() for line in svg.read_text(encoding='utf-8').splitlines()) + '\n', encoding='utf-8')
+    svg.write_text('\n'.join(line.rstrip() for line in svg.read_text(encoding='utf-8').splitlines()) + '\n', encoding='utf-8', newline='\n')
     if args.preview_dir:
         fig.savefig(args.preview_dir / 'total.png', dpi=110)
     plt.close(fig)

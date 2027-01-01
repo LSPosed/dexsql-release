@@ -1,0 +1,361 @@
+{
+ "backend": "rdx-mcp",
+ "apk": "douyin-40.7.0.apk",
+ "trials": 0,
+ "first_use": {
+  "manifest_exported_components": {
+   "calls": [
+    {
+     "tool": "get_android_manifest",
+     "arguments": {
+      "limit": 128000
+     },
+     "ms": 470.23720014840364,
+     "error": "{\"error\":{\"code\":\"TOOL_ERROR\",\"message\":\"Invalid XML typed value\"}}"
+    }
+   ],
+   "total_ms": 470.23720014840364
+  },
+  "ttdownloader_provider_db": {
+   "calls": [
+    {
+     "tool": "find_string_references",
+     "arguments": {
+      "query": "ttdownloaderClickId"
+     },
+     "ms": 5125.235999934375
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "com.ss.android.downloadlib.addownload.TTDownloaderProvider",
+      "limit": 128000
+     },
+     "ms": 73.78679979592562
+    }
+   ],
+   "total_ms": 5199.022799730301
+  },
+  "microgame_fileprovider_io": {
+   "calls": [
+    {
+     "tool": "find_string_references",
+     "arguments": {
+      "query": "gamecp.micro.order.fileprovider"
+     },
+     "ms": 3626.002399949357
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "com.bytedance.android.gamecp.business.orderdownload.gameresource.preload.MicroGameContentProvider",
+      "limit": 128000
+     },
+     "ms": 44.55680004321039
+    }
+   ],
+   "total_ms": 3670.5591999925673
+  },
+  "gameres_uri_permissions": {
+   "calls": [
+    {
+     "tool": "find_string_references",
+     "arguments": {
+      "query": "com.ss.android.ugc.aweme/res_task"
+     },
+     "ms": 3587.3129998799413
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "com.bytedance.android.gamecp.business.download.predownload.GameResContentProvider",
+      "limit": 128000
+     },
+     "ms": 23.450399981811643
+    }
+   ],
+   "total_ms": 3610.763399861753
+  },
+  "secshare_provider_paths": {
+   "calls": [
+    {
+     "tool": "find_string_references",
+     "arguments": {
+      "query": "sec_share_data_file"
+     },
+     "ms": 3828.9319998584688
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "com.ss.android.account.share.data.write.provider.SecShareDataProvider",
+      "limit": 128000
+     },
+     "ms": 33.946000039577484
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "X.02ju",
+      "limit": 128000
+     },
+     "ms": 13.845100067555904
+    }
+   ],
+   "total_ms": 3876.723099965602
+  },
+  "aic_gzip_decode_limits": {
+   "calls": [
+    {
+     "tool": "find_string_references",
+     "arguments": {
+      "query": "gzip-base64url"
+     },
+     "ms": 3887.492199894041
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "com.ss.android.ugc.aweme.aicatom.AicAtomCardProtocolPreviewActivity",
+      "limit": 128000
+     },
+     "ms": 41.295599890872836
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "X.0Cpb",
+      "limit": 128000
+     },
+     "ms": 35.916199907660484
+    }
+   ],
+   "total_ms": 3964.703999692574
+  },
+  "widget_confirm_action": {
+   "calls": [
+    {
+     "tool": "find_string_references",
+     "arguments": {
+      "query": "positive_action"
+     },
+     "ms": 4413.5624000336975
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "com.bytedance.android.ug.expore.widget.autoinstall.WidgetConfirmActivity",
+      "limit": 128000
+     },
+     "ms": 38.67669985629618
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "X.0ltK",
+      "limit": 128000
+     },
+     "ms": 36.752100102603436
+    }
+   ],
+   "total_ms": 4488.991199992597
+  },
+  "luckycat_ssl_error_handling": {
+   "calls": [
+    {
+     "tool": "search_code",
+     "arguments": {
+      "mode": "identifiers",
+      "symbol_kind": "method",
+      "query": "onReceivedSslError",
+      "search_mode": "scan"
+     },
+     "ms": 15062.373799970374
+    },
+    {
+     "tool": "find_string_references",
+     "arguments": {
+      "query": "LuckyCatBridge3"
+     },
+     "ms": 4812.024999875575
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "com.bytedance.ug.sdk.luckycat.impl.browser.webview.LuckyCatWebViewClient",
+      "limit": 128000
+     },
+     "ms": 68.75690002925694
+    }
+   ],
+   "total_ms": 19943.155699875206
+  },
+  "lmhttp_tls_setup": {
+   "calls": [
+    {
+     "tool": "search_code",
+     "arguments": {
+      "mode": "identifiers",
+      "symbol_kind": "method",
+      "query": "setupHttpsTrust",
+      "search_mode": "scan"
+     },
+     "ms": 15022.354299901053
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "com.bytedance.llama.cllama.engine.LMHttp",
+      "limit": 128000
+     },
+     "ms": 19.506500102579594
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "X.0mZq",
+      "limit": 128000
+     },
+     "ms": 10.733000002801418
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "X.0mZp",
+      "limit": 128000
+     },
+     "ms": 10.665300069376826
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "X.0oM3",
+      "limit": 128000
+     },
+     "ms": 30.299499863758683
+    }
+   ],
+   "total_ms": 15093.55859993957
+  },
+  "cjpay_webview_config": {
+   "calls": [
+    {
+     "tool": "find_string_references",
+     "arguments": {
+      "query": "http://atu-pay-test.shouqianpay.com"
+     },
+     "ms": 3156.3487998209894
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "com.ss.android.ugc.aweme.cjpay.CJWebScanResultHandler",
+      "limit": 128000
+     },
+     "ms": 33.624800154939294
+    },
+    {
+     "tool": "get_class_source",
+     "arguments": {
+      "class_id": "com.bytedance.caijing.sdk.infra.base.impl.jsb.JsbServiceImpl$getH5JSBridgeHelper$1",
+      "limit": 128000
+     },
+     "ms": 17.698399955406785
+    }
+   ],
+   "total_ms": 3207.6719999313354
+  }
+ },
+ "hot": {
+  "manifest_exported_components": {
+   "median_ms": null,
+   "samples_ms": []
+  },
+  "ttdownloader_provider_db": {
+   "median_ms": null,
+   "samples_ms": []
+  },
+  "microgame_fileprovider_io": {
+   "median_ms": null,
+   "samples_ms": []
+  },
+  "gameres_uri_permissions": {
+   "median_ms": null,
+   "samples_ms": []
+  },
+  "secshare_provider_paths": {
+   "median_ms": null,
+   "samples_ms": []
+  },
+  "aic_gzip_decode_limits": {
+   "median_ms": null,
+   "samples_ms": []
+  },
+  "widget_confirm_action": {
+   "median_ms": null,
+   "samples_ms": []
+  },
+  "luckycat_ssl_error_handling": {
+   "median_ms": null,
+   "samples_ms": []
+  },
+  "lmhttp_tls_setup": {
+   "median_ms": null,
+   "samples_ms": []
+  },
+  "cjpay_webview_config": {
+   "median_ms": null,
+   "samples_ms": []
+  }
+ },
+ "validation": {
+  "manifest_exported_components": {
+   "missing_tokens": [
+    "TTDownloaderProvider",
+    "MicroGameContentProvider",
+    "DataUnionActivity"
+   ],
+   "output_bytes": 0
+  },
+  "ttdownloader_provider_db": {
+   "missing_tokens": [],
+   "output_bytes": 9527
+  },
+  "microgame_fileprovider_io": {
+   "missing_tokens": [],
+   "output_bytes": 28731
+  },
+  "gameres_uri_permissions": {
+   "missing_tokens": [],
+   "output_bytes": 56234
+  },
+  "secshare_provider_paths": {
+   "missing_tokens": [],
+   "output_bytes": 15427
+  },
+  "aic_gzip_decode_limits": {
+   "missing_tokens": [],
+   "output_bytes": 125177
+  },
+  "widget_confirm_action": {
+   "missing_tokens": [],
+   "output_bytes": 33532
+  },
+  "luckycat_ssl_error_handling": {
+   "missing_tokens": [],
+   "output_bytes": 101917
+  },
+  "lmhttp_tls_setup": {
+   "missing_tokens": [],
+   "output_bytes": 45083
+  },
+  "cjpay_webview_config": {
+   "missing_tokens": [],
+   "output_bytes": 70022
+  }
+ },
+ "analysis_call_count_first_pass": 27,
+ "external_helpers": [],
+ "initialize_ms": 851.495899958536,
+ "open_ms": 69495.70590001531
+}

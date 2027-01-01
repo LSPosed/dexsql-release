@@ -110,7 +110,7 @@ class GarlicClient:
             ('cg_import', {'cg_dir': str(cg), 'db_path': str(self.db)}),
         ]:
             start = time.perf_counter()
-            self.call(name, arguments, start + 240)
+            self.call(name, arguments, start + 600)
             self.steps[name + '_ms'] = (time.perf_counter()-start)*1000
             print(self.label, name, round(self.steps[name + '_ms'], 2), flush=True)
 

@@ -4,7 +4,7 @@ import java.util.stream.*;
 import com.google.gson.*;
 import jadx.api.*;
 
-/** Resident JADX 1.5.6 adapter for the goal-oriented APK audit replay. */
+/** Resident JADX 1.5.7 adapter for the goal-oriented APK audit replay. */
 public class JadxAuditProbe {
     static final Gson JSON = new Gson();
 

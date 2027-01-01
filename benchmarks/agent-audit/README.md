@@ -1,112 +1,123 @@
-# Douyin 40.7.0: replay of a real MCP reverse-engineering session
+# Douyin 40.7.0 session replay
 
-[Benchmarks](../README.md) · [Harness](harness/) · [Measurements](data/) · [Chart](render_chart.py)
+[QQ benchmark](../README.md) · [Harness](harness/) · [Measurements](data/) · [Chart script](render_chart.py)
 
-An AI agent analyzed Douyin 40.7.0 through the DexSQL MCP server, using DexSQL as its only APK and code analysis tool. From that session we took **17 analysis goals**, the steps the agent used to reach the evidence for each one (**47 tool calls** in total), and replayed them on:
+**January 1, 2027.** We replayed 17 goals from a real DexSQL MCP session on the same Douyin APK as the [October 2026 run](https://github.com/LSPosed/dexsql-release/blob/de84cc5d9f92c57467c35c89e30304562d920318/benchmarks/agent-audit/README.md). All tools shown below ran on the same Windows laptop. The [archived measurements](data/2026-10/) are from the earlier Apple M3 Pro run.
 
-- **DexSQL 0.1.1** as an MCP server: one dataset opened once, then every goal in the same session.
-- **rasc**, the Rust implementation of [ASC](https://github.com/MG1937/ASC) on its `rust` branch, as a CLI. rasc has no session or batch mode, so every step is a new process.
+## Ten shared goals
 
-Five more tools replayed 10 of the goals; see [More tools](#more-tools-10-shared-goals). This is a single real workload, not a general ranking. The [QQ benchmark](../README.md) covers more tools on fixed queries.
+![First-pass times and evidence counts for ten goals, with a log time axis.](charts/total.svg)
 
-## Results
+Each tool opens or prepares the APK once if its interface requires it. Then we measure the first attempt at each goal. The score counts goals where all expected strings appear in the output. Different wording in Java and smali can change the score even when the output expresses the same operation.
 
-![Seven tools: start and open, then 10 analysis goals, split into start-up, queries and third-party tool calls, log scale.](charts/total.svg)
+| Tool | Interface | Start and prepare | Queries | External calls | Total | Token hits |
+|---|---|---:|---:|---:|---:|---:|
+| DexSQL 0.2.0 pre | MCP session | 0.014 s | 0.398 s | — | **0.411 s** | 9/10 |
+| rust_ASC 0.1.2-post1 | CLI process per step | — | 2.716 s | — | **2.716 s** | 8/10 |
+| Python ASC 0.1.2.post6 | CLI process per step | — | 16.964 s | — | **16.964 s** | 8/10 |
+| DexDec 1.0.2 | MCP session | 9.820 s | 34.067 s | — | **43.887 s** | 8/10 |
+| RDX 1.2.0 | headless MCP | 70.347 s | 63.525 s | — | **133.873 s** | 9/10 |
+| JADX 1.5.7 API | Resident JVM | 133.920 s | 14.237 s | — | **148.157 s** | 9/10 |
+| ddc 0.1.35 | MCP | 0.441 s | 210.429 s | — | **210.870 s** | 8/10 |
+| garlic 1.8 | MCP + prepared DuckDB | 992.865 s | 2.509 s | 33.673 s | **1,029.047 s** | 9/10 |
 
-![Per-goal time: DexSQL query plus its one-time start and APK open, and rasc with a new process per step.](charts/goals.svg)
+DexSQL and rust_ASC use the ten common goals from their first pass over the original session. Other tools run only these ten goals. Earlier goals can affect later ones. Each tool uses its own interface and may need a different number of calls. Totals use unrounded measurements. DexSQL's total uses the measured first-pass query times plus the median MCP initialization and open times. This differs from timing an entire fresh session in a single run.
 
-![Hot and cold per-goal times, APK open, whole-session time and cumulative time as goals accumulate.](charts/session.svg)
+[JADX-MCP 6.5.0](https://github.com/zinja-coder/jadx-ai-mcp/releases/tag/v6.5.0) loaded the APK with a 10 GiB heap, but a tool call exceeded the 60 s limit. The run stopped before completing all ten goals. It has no total or token score in the chart. The [QQ report](../README.md) describes the GUI and plugin configuration.
 
-Render with `python3 render_chart.py` (requires matplotlib).
+### Missing tokens
 
-| Measurement | DexSQL 0.1.1 | rasc | Ratio |
-|---|---:|---:|---:|
-| **Whole session:** all 17 goals, observed end to end | **860 ms** | 3,068 ms | DexSQL 3.6× faster |
-| **Per goal, hot:** start-up excluded on both sides, geometric mean | 18.5 ms | 142.4 ms | DexSQL 7.7× faster |
-| **Per goal, cold:** start-up included on both sides, geometric mean | 396.8 ms | 150.2 ms | **rasc 2.6× faster** |
-| **Opening the APK** | 371 ms, once per session | none; each step reads the APK | — |
+- **DexSQL** missed `lmhttp_tls_setup` (`return true`).
+- **rust_ASC** and **Python ASC** both missed `ttdownloader_provider_db` (`SQLiteDatabase`), `lmhttp_tls_setup` (`return true`).
+- **DexDec** missed `ttdownloader_provider_db` (`downloadUrl TEXT`), `luckycat_ssl_error_handling` (`LuckyCatAuthBridge`).
+- **ddc** missed `ttdownloader_provider_db` (`downloadUrl TEXT`, `SQLiteDatabase`), `luckycat_ssl_error_handling` (`LuckyCatAuthBridge`).
+- **RDX** missed `manifest_exported_components` (`TTDownloaderProvider`, `MicroGameContentProvider`, `DataUnionActivity`).
+- **JADX API** missed `cjpay_webview_config` (`JS2NativeBridge`).
+- **garlic** missed `ttdownloader_provider_db` (`downloadUrl TEXT`).
 
-- The DexSQL whole-session time is one new MCP process that initializes (4 ms), opens the APK (422 ms), runs all 17 goals (444 ms) and closes. rasc runs the same goals as 47 processes. Medians of 7 trials.
-- Hot: DexSQL runs the goal on the open dataset; rasc runs it with its 2.4 ms per-process start subtracted, still reading the APK as it always does. Cold: DexSQL starts the MCP server (3.4 ms), opens the APK and runs the goal; rasc starts a new process for every step.
-- Opening the APK in DexSQL takes 371 ms (median of 8 runs) and is paid once per session, however many goals follow. rasc does not pay a separate open; each command reads what it needs from the APK. Using the mean goal time from this replay, the open is recovered after two to three goals, so a session with a single question finishes sooner with rasc.
-- DexSQL is slower on one goal: listing exported manifest components takes 32.3 ms, compared with 9.8 ms for rasc.
+DexSQL returns smali. A literal Java phrase such as `return true` need not appear in smali. All tools use the same token checks. A token match alone does not establish that an analysis is correct. Both ASC CLIs returned empty output on the first step of `luckycat_ssl_error_handling`. The other two steps supplied the expected tokens.
+
+## Seventeen goals in one session
+
+![Observed session totals, goal times and cumulative first pass.](charts/session.svg)
+
+| Measurement | DexSQL 0.2.0 pre-release | rust_ASC 0.1.2-post1 |
+|---|---:|---:|
+| **Complete session**, median of seven new runs | **484.8 ms** | **4,629.0 ms** |
+| First pass per goal, geometric mean | 22.3 ms | 255.4 ms |
+| Repeated goal, geometric mean | 3.0 ms | 292.1 ms |
+| Process startup | 10.7 ms once | ~10.4 ms per step |
+| Open APK | 2.8 ms once | Each command reads the APK |
+
+The full session uses one fresh DexSQL MCP process and 47 tool calls, or 47 fresh rust_ASC CLI processes. The harness alternates which tool goes first. DexSQL spent a median of 451.8 ms on the goals themselves. The first pass includes work deferred until a query runs, so adding the repeated-query medians to the open time would understate the full session cost.
+
+The separate first pass captures output for validation. DexSQL goal times start after opening the APK. The cumulative chart adds the median initialization and opening costs once. CLI startup is estimated from the median of 30 `--help` invocations. Session totals use observed wall time without that subtraction.
 
 ### Per goal
 
-Times are medians of 7 runs in randomized order. DexSQL is measured after the dataset is open. rasc includes process start for every step, measured at 2.4 ms per process.
+![Median times by goal. DexSQL shows startup separately.](charts/goals.svg)
 
-| Goal | DexSQL calls | rasc processes | rasc ms | DexSQL ms | rasc / DexSQL |
-|---|---:|---:|---:|---:|---:|
-| `manifest_exported_components` | 1 | 1 | 9.8 | 32.3 | 0.3× |
-| `ttdownloader_provider_db` | 2 | 2 | 117.9 | 10.7 | 11.0× |
-| `microgame_fileprovider_io` | 4 | 2 | 131.1 | 34.4 | 3.8× |
-| `gameres_uri_permissions` | 3 | 2 | 120.8 | 27.8 | 4.4× |
-| `secshare_provider_paths` | 3 | 4 | 280.7 | 14.7 | 19.1× |
-| `appwidget_install_state` | 2 | 2 | 127.0 | 10.0 | 12.7× |
-| `honor_feedback_file_write` | 2 | 2 | 124.9 | 10.1 | 12.4× |
-| `data_union_prefs_read` | 2 | 2 | 133.8 | 16.5 | 8.1× |
-| `aic_gzip_decode_limits` | 3 | 3 | 174.2 | 26.0 | 6.7× |
-| `widget_confirm_action` | 4 | 3 | 216.5 | 48.0 | 4.5× |
-| `redbadge_update_path` | 3 | 3 | 182.7 | 21.3 | 8.6× |
-| `crossover_token_handling` | 3 | 4 | 251.3 | 23.3 | 10.8× |
-| `account_sync_adapter` | 3 | 3 | 192.2 | 24.7 | 7.8× |
-| `luckycat_ssl_error_handling` | 3 | 3 | 227.8 | 10.9 | 20.9× |
-| `lmhttp_tls_setup` | 5 | 5 | 256.9 | 42.4 | 6.1× |
-| `cjpay_webview_config` | 3 | 3 | 206.9 | 24.8 | 8.4× |
-| `dynamic_loading_census` | 1 | 3 | 231.5 | 2.5 | 90.9× |
+The table shows seven timed repeats in seeded random order, after the validation pass. DexSQL keeps its dataset open. rust_ASC runs a new command for each step, including process start and APK reads. The CLI is one of rust_ASC's supported interfaces. Its MCP interface was not timed.
 
-Each goal is described in the harness (`intent` in [rasc_replay.py](harness/rasc_replay.py)). Most follow the same shape: find a string, method or class, then read the code around it.
-
-## More tools: 10 shared goals
-
-Five more tools replayed 10 of the 17 goals through their own interfaces. Each goal is answered once after the tool is ready, as in an agent session. Totals below are start-up or preparation plus that first pass; the chart above uses a log scale.
-
-| Tool | Interface | Start + open / prepare | 10 goals | Third-party calls | Total | Evidence |
-|---|---|---:|---:|---:|---:|---:|
-| **DexSQL 0.1.1** | MCP session | 0.38 s | 0.33 s | — | **0.71 s** | 10/10 |
-| rasc (ASC `rust`) | CLI, process per step | — | 1.69 s | — | 1.69 s | 10/10 |
-| [DexDec](https://github.com/asLody/dexdec) 1.0.2 | MCP session | 2.23 s | 13.81 s | — | 16.04 s | 8/10 |
-| [ddc](https://github.com/ejfkdev/ddc) 0.1.29 | MCP | — | 74.51 s | — | 74.51 s | 9/10 |
-| [JADX](https://github.com/skylot/jadx) 1.5.6 API | resident JVM, `-Xmx24g` | 113.05 s | 26.57 s | — | 139.61 s | 9/10 |
-| [garlic](https://github.com/neocanable/garlic) 1.8 | MCP over prepared DuckDB | 161.40 s | 0.76 s | 0.06 s (rg) | 162.22 s | 5/10 |
-| [droidsaw](https://github.com/droidsaw/droidsaw) 2.0.0 | CLI, process per step | — | 449.44 s | — | 449.44 s | 9/10 |
-
-- **Steps per tool.** Each tool locates the string, method or class, then reads the code around it in its own form: DexSQL decodes smali, the decompilers return Java. ddc's `getclass` decompiles a class per call (about 4.9 s each here). garlic decompiles the whole APK and imports a call graph into DuckDB before the first query, then reads the identified Java files with `rg`; that is the third-party segment. droidsaw rereads the APK in every process.
-- **Evidence** counts goals in which all expected tokens appeared in the tool's output. The tokens were taken from the original smali-based session, so some misses may be differences in Java output rather than missing information. We have not yet reviewed them: `LuckyCatAuthBridge` (ddc, DexDec), `JS2NativeBridge` (JADX API, droidsaw, garlic), `downloadUrl TEXT` (DexDec, garlic), and for garlic also the manifest components and three tokens in two goals.
-- **Repeats.** DexDec, ddc, JADX API and garlic ran 3 passes, DexSQL and rasc 7; this table uses each tool's first pass. droidsaw ran one pass, about 16 s per process. For droidsaw 2.0.0 one exact inner-class descriptor was rejected, so the replay opens the enclosing class instead ([data](data/tools/droidsaw-failed-calls.json)).
-- **Not included yet:** JADX-MCP 6.4.1. Its run returned no usable evidence for any goal and is being repeated.
-
-Per-tool measurements are in [data/tools/](data/tools/) and the replay scripts in [harness/tools/](harness/tools/). DexSQL and rasc figures in this table come from the 17-goal runs above, restricted to the same 10 goals.
+| Goal | DexSQL calls | rust_ASC processes | DexSQL ms | rust_ASC ms |
+|---|---:|---:|---:|---:|
+| `manifest_exported_components` | 1 | 1 | 15.6 | 168.7 |
+| `ttdownloader_provider_db` | 2 | 2 | 3.1 | 229.8 |
+| `microgame_fileprovider_io` | 4 | 2 | 4.6 | 211.1 |
+| `gameres_uri_permissions` | 3 | 2 | 4.3 | 217.8 |
+| `secshare_provider_paths` | 3 | 4 | 2.9 | 363.2 |
+| `appwidget_install_state` | 2 | 2 | 1.1 | 284.3 |
+| `honor_feedback_file_write` | 2 | 2 | 1.6 | 229.6 |
+| `data_union_prefs_read` | 2 | 2 | 1.6 | 373.4 |
+| `aic_gzip_decode_limits` | 3 | 3 | 2.8 | 309.7 |
+| `widget_confirm_action` | 4 | 3 | 3.8 | 303.1 |
+| `redbadge_update_path` | 3 | 3 | 2.6 | 309.0 |
+| `crossover_token_handling` | 3 | 4 | 4.0 | 385.6 |
+| `account_sync_adapter` | 3 | 3 | 1.8 | 330.0 |
+| `luckycat_ssl_error_handling` | 3 | 3 | 2.7 | 309.9 |
+| `lmhttp_tls_setup` | 5 | 5 | 3.9 | 409.3 |
+| `cjpay_webview_config` | 3 | 3 | 2.7 | 293.1 |
+| `dynamic_loading_census` | 1 | 3 | 2.3 | 380.0 |
 
 ## Setup
 
-- **Input:** Douyin (`com.ss.android.ugc.aweme`) 40.7.0, version code 400701; 359,908,938 bytes; SHA-256 `99c4a66daa3d7cb8d1ca3caa47e7f9b46dcde5825d0d2f694bb479a249bd2a2a`. 56 DEX files, 567,192 classes.
-- **Machine:** Apple M3 Pro (6 performance + 6 efficiency cores), 36 GiB RAM, macOS 26.5.1.
-- **DexSQL:** official 0.1.1 release, `dexsql-darwin-arm64`, build `0.1.1+6ac7870875a519ec471e41c93fc86d80e8e2bce7`, SHA-256 `d983de33007e11c56e681aaa238ae15637eff961623335f1131527f8d2c82a77`. MCP over stdio with `compact: true` responses.
-- **rasc:** [MG1937/ASC](https://github.com/MG1937/ASC/tree/rust) commit `e809c7b4b454ebc8eb4467f56d44a82e6139472b`, release build with fat LTO.
-
-## Method
-
-- **Same evidence, each tool's own steps.** For every goal, both tools must produce the same expected evidence before timing starts; missing evidence fails the run. Step counts may differ because the interfaces differ. Goals are not merged into one precomputed scan.
-- **Each tool in its supported mode.** DexSQL keeps one dataset open across goals, which is how its MCP server is meant to be used. rasc is CLI only, so each step is a separate process. 
-- **Threads chosen per tool.** rasc uses 12 threads, its fastest setting for whole-APK string search. DexSQL uses 16, chosen from a sweep of 0 (automatic), 1, 2, 4, 8, 12 and 16 threads using APK open plus the `ttdownloader_provider_db` goal. That goal is also part of the suite. With automatic threads, open plus that goal took 499 ms instead of 412 ms.
-- **Timing.** Goal order is shuffled with a fixed seed; each goal runs 7 times. The OS file cache was warm and not flushed. Output formatting is included; output is discarded during timing and checked in a separate validation pass.
-- **Excluded:** the full class inventory. rasc prints all classes in one command; the DexSQL MCP server pages results and cannot return all 567,192 classes in one response.
-- **Not measured:** memory, other platforms and APKs. We plan to add them. Five more tools are compared on 10 of the goals in [More tools](#more-tools-10-shared-goals).
-
-Query results are not published. They can be reproduced from the APK with the harness.
+- Windows 11 Home 10.0.26300, Ryzen 7 7840H (8 cores / 16 threads), 32 GiB RAM and CPython 3.12.0. The OS file cache was retained.
+- [Douyin 40.7.0](https://www.wandoujia.com/apps/7461948/history_v400701), version code 400701, 359,908,938 bytes. SHA-256 `99c4a66daa3d7cb8d1ca3caa47e7f9b46dcde5825d0d2f694bb479a249bd2a2a`. We counted 55 top-level `classes*.dex` files and 551,080 class definitions from their DEX headers. The rust_ASC inventory also returned 551,080 entries. This count excludes nested archives.
+- [DexSQL 0.2.0 pre-release](https://github.com/LSPosed/dexsql-release/releases/tag/v0.2.0), December 30 Windows x64 binary, SHA-256 `6325cfb0ab5eb4d4055a4910c659e5f0f6905ee8fac3d5ac534d469546564126`. MCP over stdio with compact responses. The thread sweep selected 16 using open time plus the first provider lookup. The candidates were automatic, 1, 2, 4, 8, 12 and 16 threads.
+- [rust_ASC 0.1.2-post1](https://github.com/MG1937/rust_ASC/releases/tag/v0.1.2-post1), official Windows x64 binary, SHA-256 `3fe246491b08dc7e6335ef188090a8b1a3347ad0588c1e28c5d7db09676c3268`. The CLI uses 16 threads. We timed three `findrefs --thread N <apk> string ttdownloaderClickId` calls per candidate (1, 2, 4, 8, 12, 16), then chose the lowest median. This release uses `getmanifest`, `listclass` and `--thread`. Short class filters use `--fuzzy-class`.
+- The rust_ASC class inventory remains outside the common suite. Raw output stays local. Published measurements contain timing samples, command descriptions and token checks.
+- [DexDec 1.0.2](https://github.com/asLody/dexdec/releases/tag/v1.0.2) uses one MCP project for resource reads, symbol lookup and class decompilation. [ddc 0.1.35](https://github.com/ejfkdev/ddc/releases/tag/v0.1.35) uses one MCP session with manifest, reference and class requests.
+- [RDX 1.2.0](https://github.com/Ch0pin/rdx/releases/tag/v1.2.0) uses the official Windows x86-64 release, SHA-256 `02aaacd45b9cae8923145ab04ca2025ded3c3578fb51d67436c9cfd9ee715976` for `rdx.exe`. We opened a headless MCP project with the large profile and timed loading until the project reported ready. Searches collect the first result page and class reads follow all pages. The manifest call returned `Invalid XML typed value`. The elapsed time includes this failed attempt.
+- [JADX 1.5.7 API](https://github.com/skylot/jadx/releases/tag/v1.5.7) completed all ten goals after we raised the heap from 6 GiB to 8.5 GiB. We used Java 25, compact object headers, Parallel GC, a 512 MiB young generation and 12 workers. The API returned 551,220 entries from `getClassesWithInners()`. The APK size figure above uses only top-level DEX class definitions. The 27 requests include one manifest read, metadata and string searches, and source reads for the selected classes.
+- [Python ASC 0.1.2.post6](https://pypi.org/project/droidasc/0.1.2.post6/) replays the same 28 CLI steps as rust_ASC across the ten common goals. Both use 16 workers where supported. Python interpreter startup, process creation and APK reads are included.
+- [garlic 1.8](https://github.com/neocanable/garlic/releases/tag/v1.8-release) uses `analyze` once, then a fresh MCP process for each tool call. Preparation includes Java decompilation and graph import. SQL uses DuckDB CLI 2.0.1. The external column includes ripgrep 16.0.0 calls to read decompiled files and look for missing tokens. A follow-up search can scan the entire output tree, so a token may occur outside the originally selected class.
 
 ## Reproduce
 
-```sh
-cd harness
-export APK=/path/to/douyin-40.7.0.apk
-export DEXSQL=/path/to/dexsql        # 0.1.1 release binary
-export RASC=/path/to/rasc            # built from MG1937/ASC@e809c7b
+Use an isolated working directory. Put the tools on PATH (including `rdx`, `garlic-win64`, `duckdb` and `rg`) and set the paths below. Run each command sequentially. The [QQ setup](../README.md#reproduce) lists the binaries and Python environments.
 
-python3 dexsql_replay.py             # thread sweep, startup, per-goal medians
-python3 rasc_replay.py               # per-goal medians
-python3 whole_suite.py               # whole session for both tools
+```powershell
+$env:PYTHONUTF8 = "1"
+$env:DDC_LANG = "en"
+$env:APK = "C:\inputs\douyin-40.7.0.apk"
+$env:DEXSQL = "C:\tools\dexsql.exe"
+$env:RASC = "C:\tools\rust_ASC-windows-x86_64.exe"
+$env:RASC_THREADS = "16"
+$env:DEXSQL_THREADS = "16"
+python .\harness\dexsql_replay.py
+python .\harness\rasc_replay.py
+python .\harness\whole_suite.py
+python .\harness\tools\replay_audit.py dexdec --trials 0
+python .\harness\tools\replay_audit.py ddc --trials 0
+python .\harness\tools\replay_audit.py rdx --trials 0
+$env:ASC_PYTHON = "C:\bench\asc-venv\Scripts\python.exe"
+python .\harness\tools\replay_audit.py asc --trials 0
+python .\harness\tools\garlic_replay.py --trials 0
+$env:JADX_JAR = "C:\tools\jadx-1.5.7-all.jar"
+javac -cp $env:JADX_JAR .\harness\tools\JadxAuditProbe.java
+python .\harness\tools\replay_audit.py jadx-api --trials 0
+$env:BENCH_CONFIG = "C:\bench\config.json"
+python .\harness\tools\replay_audit.py jadx-mcp --trials 0
 ```
 
-Results are written to `harness/results/`. The published measurements are in [data/](data/).
+For JADX-MCP, use the QQ probe classes and isolated plugin configuration from the [QQ setup](../README.md#reproduce). The runner replaces the QQ input path with `APK`. The first three scripts write to `harness/results/`. Other tools write to `harness/tools/results/`. A repeat count of zero keeps the first pass only. Run `python render_chart.py` with Matplotlib to regenerate the charts from the published JSON.

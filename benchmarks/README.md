@@ -2,9 +2,11 @@
 
 [English README](../README.md) · [中文 README](../README.zh-CN.md) · [Measurements](qq-9.3.55-expanded.json) · [Runner](harness/expanded.py)
 
-> See also: [replay of a real MCP reverse-engineering session](agent-audit/README.md) on Douyin 40.7.0 (DexSQL 0.1.1 and rasc, 17 goals).
+> See also: [replay of a real MCP reverse-engineering session](agent-audit/README.md) on Douyin 40.7.0 (DexSQL 0.2.0 pre-release and rust_ASC, 17 goals).
 
-The comparison includes DexSQL, JADX's native APIs, zinja-coder's JADX-MCP, ASC, DexDec, ddc, garlic, and droidsaw. It measures code-location queries and their process memory, not Java output quality or an AI model's reasoning time.
+We measured query time and process memory for DexSQL, JADX API, JADX-MCP, Python ASC, rust_ASC, RDX, DexDec, ddc and garlic. The eight queries locate classes and methods in DEX files. Java output quality and model inference time are outside the benchmark.
+
+**January 1, 2027.** We reran the queries on Windows 11 with the published [DexSQL 0.2.0 pre-release](https://github.com/LSPosed/dexsql-release/releases/tag/v0.2.0) and current releases of the comparison tools. The [October 2026 results](https://github.com/LSPosed/dexsql-release/blob/de84cc5d9f92c57467c35c89e30304562d920318/benchmarks/README.md) used a different computer and a different APK hash for the same QQ version. All eight reference result sets have the same counts and SHA-256 digests as in October.
 
 ## Query time
 
@@ -14,21 +16,32 @@ The comparison includes DexSQL, JADX's native APIs, zinja-coder's JADX-MCP, ASC,
 
 ![Compound queries](charts/compound.svg)
 
-Each query has a single linear chart starting at zero, measured in milliseconds. Axis limits keep the faster results readable. Bars exceeding the displayed range are clipped at its limit, marked with an arrow and labeled with the actual measured time; their clipped lengths do not represent the full duration. Hatched bars are also clipped and mean the query did not finish within the **60-second deadline**. Their labels show a lower bound, not a completion time. Gray entries explain missing comparisons and are excluded from speed comparisons.
+Each chart starts at zero. Arrows mark clipped bars, with the actual time printed on each bar. The deadline is **60 seconds per query**, including all subprocesses. Gray labels explain missing or non-equivalent results. Hatching marks a query that hit the deadline. The operating system file cache was retained.
 
-The resident backends were started three times. DexSQL used three fresh processes sequentially; the multi-backend runs rotated backend order between rounds. Each case ran once to capture first-use cost, then three more times; the chart uses the median of those **nine repeated queries**. There is no additional discarded warm-up. Queries run sequentially, and earlier cases may populate caches used by later cases.
+Each round starts a fresh backend, runs each supported query once and then repeats it three times. The chart shows the median across those repeats. Earlier queries can populate caches used later.
 
-garlic was measured in a separate three-round run, with the same APK, machine and sampling settings. Each round generated a new call graph and imported a new DuckDB database. Each query then ran once followed by three measured repeats. The released MCP server exited on a second tool call in a persistent session, so every garlic tool call uses a fresh MCP process. Its query times include process launch, initialization, the server's DuckDB subprocesses, result decoding and shutdown; the database is reused on disk. Graph generation and import are counted in preparation and the first-answer chart.
+- DexSQL, Python ASC, ddc and DexDec rotated order over three rounds. We also ran three separate rounds of rust_ASC. These bars each use nine repeats. Each rust_ASC query includes CLI startup and APK loading.
+- RDX, garlic and the JADX API each ran one round with three repeats per query. garlic spent 353.50 s building the graph and 24.43 s importing it. Both steps count toward startup.
+- We report the 10 GiB heap run for the JADX API. A separate 8 GiB heap run with compact object headers also matched all eight reference sets. Its 32 measurements are in `supplementary_records` and excluded from the plots.
+- JADX-MCP did not signal readiness within 420 s at 8 GiB. With a 10 GiB heap, compact object headers, Parallel GC and a 512 MiB young generation, it returned the first class in 174.87 s. Its three repeats had a median of 272 ms. The method search hit the 60 s deadline. We stopped that process and did not time later queries.
 
-droidsaw's CLI reparses the APK for each command. Its chart values are medians of **three independent invocations**, including loading, process launch, parsing and exit. Calling these values warm in-memory queries would be misleading. Its two-hop and string-plus-call workflows each have one independent deadline probe.
+All 404 retained samples in the main comparison matched the reference count and SHA-256 digest. The table compares the first direct caller query after the class, method and string queries with its repeats, in milliseconds. Each column reports its own median.
 
-The OS file cache was not flushed. Downloads, installation and compilation are excluded. Result decoding, exact filtering and set composition are inside the query timer; sorting is also timed. Hashing and saving are outside it. All completed, plotted result sets match the corresponding DexSQL reference set; the JSON retains counts, hashes and individual samples. No timeout is converted to a speedup.
+| Tool | First direct caller query | Repeated query |
+|---|---:|---:|
+| DexSQL | 24.06 | 1.18 |
+| DexDec | 1,709.26 | 0.48 |
+| RDX | 33,364.12 | 31.74 |
+| Python ASC | 1,135.86 | 1,077.58 |
+| JADX API | 1,443.87 | 1,068.95 |
+| ddc | 482.18 | 469.57 |
+| garlic | 319.74 | 966.92 |
 
-JADX-MCP source search has one independent timeout probe using the same APK, pinned versions and deadline. This probe did not sample memory and is excluded from the memory chart. The method-reference probe is independent of the method-search timeout.
+DexDec caches references. RDX builds its call graph on the first request. Comparing only the repeated queries omits these costs.
 
-That method-reference probe completed in **3,159.83 ms** after preparation, returning 15 owner/name pairs. Its complete result matches the owner/name projection of the exact caller set. It omits caller prototypes and is a single first-use probe, so its time is printed as a gray annotation instead of a repeated-query bar. It is not labeled as a timeout or a missing caller-search capability.
+Each garlic tool call starts a separate MCP process. Query time includes that process and its DuckDB subprocesses. Graph generation and import count toward preparation and the first answer.
 
-DexDec caches reference queries: its repeated direct-call query is faster than DexSQL in this run. The first-use timings remain in the JSON so that cache hits are not confused with the initial scan. This workload does not establish a fastest tool for every task.
+Timing includes result decoding, exact filtering, composition and sorting. Checksums and disk writes of the results are outside the timer. The deadline applies to the whole query, including all subprocesses.
 
 ### Fresh process to the first answer
 
@@ -42,28 +55,27 @@ This includes starting the process, preparing the backend and returning the firs
 
 ![Process-tree private committed-memory measurements](charts/private-memory.svg)
 
-The harness polls the entire backend process tree with a **50 ms wait between passes**. Sampling work and OS scheduling add to the actual gap. That includes DexSQL child processes, ASC's worker pool, garlic's graph extractor and DuckDB subprocesses, and both the JVM and Python server for JADX-MCP. The harness itself is excluded. The JSON also records memory at readiness and after the first query. garlic has no resident process between tool calls; its preparation and query peaks are still included in the workflow measurements.
+The harness polls the entire backend process tree with a **50 ms wait between passes**. Sampling work and OS scheduling add to the actual gap. That includes DexSQL child processes, ASC's worker pool, garlic's graph extractor and DuckDB subprocesses, and the JVM processes. The harness itself is excluded. The JSON also records memory at readiness and after the first query. garlic and rust_ASC have no resident process between CLI invocations. Their workflow peaks include the short-lived processes.
 
-The light bars cover the common workflow of starting the backend and locating `SplashActivity`. The dark bars cover all cases actually executed in that round, including a timed-out query where applicable. Tools execute different subsets, so the dark bars are not an equal-work ranking. The chart uses the median of the three per-round peaks; droidsaw CLI has one measured workflow containing three invocations per completed case.
+The light bars show the peak during startup and class queries, including the three repeats. The dark bars cover every query executed in the round. Different tools support different subsets. Both series use the median of per-round peaks for tools measured more than once.
 
 **RSS** is the sum of process working sets: shared pages can be counted more than once. **Private Bytes** is Windows private committed memory, which includes nonresident pages and is not the same as physical RAM. These are sampled peaks, so short-lived peaks between samples can be missed. They exclude the OS file cache.
 
-Both JADX configurations use `-Xmx24g`. The observed footprint depends on this heap allowance and garbage collection; it is not a claim about the minimum RAM needed to run JADX.
+Both JVMs exited during loading at 6 GiB. The 10 GiB API run returned the first class after 99.85 s. With compact object headers and an 8 GiB heap the same workflow took 110.94 s. Heap limits only cover the Java heap, so the entire process can use more committed memory.
 
 ## Interfaces and limitations
 
-- **DexSQL 0.1.0:** actual stdio MCP, `initialize` → `open_dataset` → `query`, with `--max-dex-bytes 2147483648` and server timeout `--timeout-ms 120000`; the harness still enforces its shorter 60-second query deadline. Each SQL statement returns a complete result set with truncation checked.
-- **JADX 1.5.6 API:** [JadxProbe.java](harness/JadxProbe.java) uses indexed class lookup, declared-method metadata and DEX instruction visitors. Calls are matched by full descriptors. Compound searches first narrow candidates by strings or signature, then inspect calls, fields and constants. It does not decompile the whole APK to answer metadata questions or add an external search index.
-- **[JADX-MCP V6.4.1](https://github.com/zinja-coder/jadx-ai-mcp/releases/tag/V6.4.1):** the official unmodified plugin and matching Python server, with a real JADX `MainWindow`. The adapter hides its window, disables automatic background decompilation, and waits for the input-load event. Class substring search is followed by an exact filter. Source-text search is broader than a DEX string-reference query. The method-reference route matches method names and includes overrides, while its returned caller identities omit prototypes; this is not the same as exact DEX call edges.
-- **[ASC 0.1.1.post5](https://github.com/MG1937/ASC):** a small JSON-lines adapter calls its unmodified APK loader and reference-search workers with eight workers. `get_class_dex` handles exact class lookup. Reference search uses non-aggregated output to preserve prototypes, filters exact matches, and composes result sets in Python. ASC scans compressed input again on a new query. The tested adapter does not implement a global declaration search or the two richer compound predicates.
+- **[DexSQL 0.2.0 pre-release](https://github.com/LSPosed/dexsql-release/releases/tag/v0.2.0)** runs over stdio MCP with `initialize`, `open_dataset` and `query`. The server uses `--max-dex-bytes 2147483648 --timeout-ms 120000`. The harness applies its 60-second query limit and rejects truncated results.
+- **[JADX 1.5.7](https://github.com/skylot/jadx/releases/tag/v1.5.7) API**. The [adapter](harness/JadxProbe.java) uses indexed class lookup, declared-method metadata and DEX instruction visitors. Calls are matched by full descriptors. Compound searches first narrow candidates by strings or signature, then inspect calls, fields and constants. It does not decompile the whole APK to answer metadata questions or add an external search index.
+- **[JADX-MCP v6.5.0](https://github.com/zinja-coder/jadx-ai-mcp/releases/tag/v6.5.0):** the official unmodified plugin and matching Python server, with a real JADX `MainWindow`. The adapter hides its window, disables automatic background decompilation, and waits for the [input-load event](https://github.com/skylot/jadx/blob/v1.5.7/jadx-gui/src/main/java/jadx/gui/ui/MainWindow.java#L627-L642). Class substring search is followed by an exact filter. Source-text search is broader than a DEX string-reference query. The method-reference route matches names and includes overrides. Its returned caller identities omit prototypes. Both [method search](https://github.com/zinja-coder/jadx-ai-mcp/blob/9f4fce6f49902e95c62479c02d985d1eb0b3cbe1/src/main/java/com/zin/jadxaimcp/server/routes/MethodRoutes.java#L135-L165) and [keyword search in method names](https://github.com/zinja-coder/jadx-ai-mcp/blob/9f4fce6f49902e95c62479c02d985d1eb0b3cbe1/src/main/java/com/zin/jadxaimcp/server/routes/ClassRoutes.java#L822-L851) call [JavaClass.getMethods()](https://github.com/skylot/jadx/blob/v1.5.7/jadx-core/src/main/java/jadx/api/JavaClass.java#L330-L333). This can [trigger decompilation](https://github.com/skylot/jadx/blob/v1.5.7/jadx-core/src/main/java/jadx/api/JavaClass.java#L133-L146) on the first access to class members.
+- **[Python ASC 0.1.2.post6](https://pypi.org/project/droidasc/0.1.2.post6/):** a small JSON-lines adapter calls its unmodified APK loader and reference-search workers with eight workers. `get_class_dex` handles exact class lookup. Reference search uses non-aggregated output to preserve prototypes, filters exact matches, and composes result sets in Python. ASC scans compressed input again on a new query. The tested adapter does not implement a global declaration search or the two richer compound predicates.
 - **[DexDec 1.0.2](https://github.com/asLody/dexdec/releases/tag/v1.0.2):** the official Windows `dexdec-mcp` binary, `open_project`, `search_symbols`, and exact `find_references`. The search cap is checked. Its MCP reference tool exposes class, field and method targets, but no const-string target. No decompile-and-parse substitute was used for the string cases.
-- **[ddc 0.1.29](https://github.com/ejfkdev/ddc/releases/tag/v0.1.29):** actual stdio MCP for classes and references. The global method-declaration search uses the official `members --method` CLI because that command is not exposed by this release's ten MCP tools. Method references are filtered by full descriptors. Two-hop calls compose the required per-owner queries; each composed case shares a single 60-second deadline.
-- **[garlic 1.8](https://github.com/neocanable/garlic/releases/tag/v1.8-release):** the official `garlic-win64.exe`, with [DuckDB CLI 1.5.6](https://github.com/duckdb/duckdb/releases/tag/v1.5.6). The [adapter](harness/garlic.py) uses `call_graph` → `cg_import` → `cg_query`, without Java decompilation. Class and method searches project owners from graph method descriptors; this is not a complete declaration index, so the result checks establish equivalence for these selected cases. String and call queries join the imported tables using full descriptors. Field-access and numeric-constant references are absent from this schema, and call edges are deduplicated, so the two richer predicates are not measured. A diagnostic with two consecutive `cg_query` calls completed the first and exited with Windows status `0xC0000005` on the second. The fresh-process workaround is timed; the binary is unmodified. APK graph extraction is serial in this release. Import uses the server's fixed four threads and 4 GB DuckDB memory limit; measured SQL queries request eight threads.
-- **[droidsaw 2.0.0](https://github.com/droidsaw/droidsaw):** installed from the pinned crates.io release with its MCP feature. MCP loading was attempted three times and rejected this APK with `parse budget exhausted (Memory) at dex-parse-input`: the MCP loader has a fixed 100 MiB parse budget, with no budget override exposed by this server's command line. This is a configured budget rejection, not system out-of-memory or a timeout. The graph therefore uses the unmodified CLI with its default 4 GiB parse budget, `--no-auto-splits`, declared-method mode (`--implementations`) and regex xrefs. A parse budget is not a process RSS cap. CLI loading is included in every timing.
+- **[ddc 0.1.35](https://github.com/ejfkdev/ddc/releases/tag/v0.1.35)** returns groups by default. We request all class names over MCP with `full=true` and `limit=0`. For declarations and references we use the CLI with `--full --limit 0 --format json` to retain the complete descriptors. Each CLI invocation is timed. Two-hop queries share one deadline across all target classes.
+- **[garlic 1.8](https://github.com/neocanable/garlic/releases/tag/v1.8-release):** the official `garlic-win64.exe`, with [DuckDB CLI 2.0.1](https://github.com/duckdb/duckdb/releases/tag/v2.0.1). The [adapter](harness/garlic.py) uses `call_graph` → `cg_import` → `cg_query`, without Java decompilation. Class and method searches project owners from graph method descriptors; this is not a complete declaration index, so the result checks establish equivalence for these selected cases. String and call queries join the imported tables using full descriptors. Field-access and numeric-constant references are absent from this schema, and call edges are deduplicated, so the two richer predicates are not measured. In the October benchmark a diagnostic with two consecutive `cg_query` calls completed the first and exited with Windows status `0xC0000005` on the second. The fresh-process workaround is timed; the binary is unmodified. APK graph extraction is serial in this release. Import uses the server's fixed four threads and 4 GB DuckDB memory limit; measured SQL queries request eight threads.
+- **[rust_ASC 0.1.2-post1](https://github.com/MG1937/rust_ASC/releases/tag/v0.1.2-post1)** uses the official Windows x64 CLI. We filter `listclass --prefix` to an exact class, project distinct owners from `listmethod --filter`, and match the full string from `findrefs`. Its [reference formatter](https://github.com/MG1937/rust_ASC/blob/0daddfb832b24bd0e43e76a9365eab4673db0cec/src/asc_client/asc_handler.rs#L47-L60) omits both caller and target prototypes. QQ contains a caller class declaring both `invoke()V` and `invoke()Ljava/lang/Object;`. We show the median of three name-only probes in gray. The adapter cannot reliably compose full call edges from those names.
+- **[RDX 1.2.0](https://github.com/Ch0pin/rdx/releases/tag/v1.2.0)** runs a headless MCP project with the large load profile. We wait for the project to report `Running`, then use `get_all_classes` and follow declaration scan cursors until coverage is complete. Literal lookups keep only instruction references. Caller queries use exact declared edges from `get_call_graph_batch`. Compound queries inspect the candidate methods in RDX's DEX disassembly. The adapter rejects incomplete pages.
 
-These interfaces perform different amounts of preparation. droidsaw loads a cross-layer APK context; some other backends defer work until a query. Their readiness and first-use times are retained separately. The plots compare the available workflows, not isolated implementations of the same parser algorithm.
-
-Gray annotations give the reason for each missing comparison: the tested interface does not expose the required query, the benchmark adapter does not implement the named predicates, or an earlier timeout ended the run before that case. The latter cases had no separate probe; they are not labeled as timeouts themselves. These are limits of this benchmark and the tested interfaces, not claims that a tool could never answer the question with additional scripting or decompiled-code analysis. No Java decompilation-quality comparison was attempted.
+Gray labels describe limitations of the tested adapters and interfaces. Additional scripting or decompiled-code analysis may support further queries.
 
 ## The eight cases
 
@@ -71,7 +83,7 @@ Queries come from the existing `qq_9_2_90` corpus and are applied here to QQ 9.3
 
 1. **Class lookup:** `round104/q03_splash_activity_exact.sql`, unchanged. Find `Lcom/tencent/mobileqq/activity/SplashActivity;`. Result: **1 class**.
 2. **Method name:** `round105/q03_match_payload.sql`, adapted from exact method names to case-insensitive substring matching and distinct owner classes. This aligns with the JADX-MCP result shape. Result: **43 classes**.
-3. **String reference:** the anchor from `round2/q_seed_info.sql`, projected to distinct owners of methods that load the exact string `closeQuietly(): Exception when connHttp.getInputStream()!,There may be no network, or no INTERNET permission`. Result: **1 class**. JADX-MCP instead attempts its available source-text search and is marked accordingly.
+3. **String reference:** the anchor from `round2/q_seed_info.sql`, projected to distinct owners of methods that load the exact string `closeQuietly(): Exception when connHttp.getInputStream()!,There may be no network, or no INTERNET permission`. Result: **1 class**. The JADX-MCP source search would cover a different query.
 4. **Direct callers:** the structure of `round1/q07_call_direct.sql`, with target changed to the corpus's byte-unit helper, `Liu3/a;->a(JZ)Ljava/lang/String;`, and the result limit removed. The internal target can also be located by GUI-backed tools. Result: **15 methods**.
 5. **Two-hop callers:** `round1/q09_two_hop_calls.sql`, with the same target substitution and no 50-row limit. Return methods that call any direct caller. Full prototypes are retained at both hops. Result: **16 methods**.
 6. **String + call:** [round12/exact_string_call.sql](harness/queries/string_call.sql), unchanged. Find methods loading `gifFilePath gifPath:` and invoking `Bitmap.getWidth()I`. Result: **1 method**.
@@ -82,42 +94,45 @@ Class results normalize descriptor/dotted names and inner-class presentation bef
 
 ## Machine and provenance
 
-- AMD Ryzen 9 9950X3D, 16 cores / 32 threads; 64 GiB installed RAM; Windows 11 Pro 10.0.26200.
-- `QQ_9.3.55.apk`: **389,727,209 bytes**, 41 `classes*.dex` entries totaling 411,819,364 uncompressed bytes.
-- APK SHA-256: `e5752cad5274f8c28291d9fba91a99cbdb856cb49fdfea9803770f1d6d8e00dc`.
-- DexSQL v0.1.0 Windows x64 release build: source revision `77988ee4bfaf4d4bc162a405cc97ac9faa0a4c12`; executable `dexsql-windows-amd64.exe`, **21,365,760 bytes**.
-- DexSQL executable SHA-256: `f354ebcf715de9a66ef8ebe08b2b36807ab58e25cd5a1c0812e497fc1fcfc448`.
-- ASC: `a458f41a42a8ecfc29e9f4fa202b8374243a67af`; DexDec: `6c083d91f5b5541ca56b4d2775228b5123bdb72f`; droidsaw: `50eb045b5672431ea787c2696100baed44163918`; JADX-MCP: `d2dd72e6c0d84735b78773067075dac8cea651c1`.
-- garlic: `b3dce15c7911cc8698c9a1a693975be13ff41546` (`v1.8-release`); DuckDB CLI: `v1.5.6`, build `069cc9f9b5`. The binary and dependency hashes are recorded in the JSON.
-- Java 26.0.1; CPython 3.14.6; psutil 7.2.2. The MCP Python environment is recorded in [python-packages.txt](python-packages.txt).
-- Eight workers requested where exposed: DexSQL/ASC arguments, JADX settings and common fork-join pool, and `RAYON_NUM_THREADS=8` for Rust backends. Internal command implementations can still run serially.
-
-The JSON contains per-backend measurement dates, executable hashes, all timings, memory values, error outcomes and result digests. Raw APK contents, decompiled code and full answer lists are not redistributed. Source data for the independent JADX-MCP source-search probe are in [qq-9.3.55.json](qq-9.3.55.json). That file also contains a separate three-tool experiment using a different DexSQL build; its DexSQL timings are not used in these charts.
+- AMD Ryzen 7 7840H, 8 cores / 16 threads, 32 GiB RAM, Windows 11 Home 10.0.26300. Java 25.0.5.1, CPython 3.12.0 and psutil 7.2.2. See [Python packages](python-packages.txt) for the JADX-MCP environment.
+- [QQ 9.3.55](https://www.wandoujia.com/apps/566489/history_v15900), version code 15900. The signed APK is 389,727,209 bytes with 41 DEX entries totaling 411,819,364 uncompressed bytes. SHA-256 `a1a57b306c3abcfb1837941d0c3a6b27110c8a8d187a097340424be8e8c059a7`.
+- Official Windows x64 DexSQL 0.2.0 pre-release, December 30 build. SHA-256 `6325cfb0ab5eb4d4055a4910c659e5f0f6905ee8fac3d5ac534d469546564126`.
+- We requested eight workers where supported. RDX uses its default headless settings. The [measurements](qq-9.3.55-expanded.json) include tool hashes, SQL, per-run measurements, result counts and hashes. They exclude APK contents and answer lists. The [earlier three-tool experiment](qq-9.3.55.json) is separate.
 
 ## Reproduce
 
-Use a fresh working directory outside the repository. Install the pinned tools and supply your own matching APK. The runner needs `psutil`; ASC needs its own Python environment. The official JADX-MCP server also needs its release requirements. For garlic, provide the paths to both the release executable and `duckdb.exe`; the adapter adds DuckDB to the child process's PATH without changing the user's environment.
+Use a fresh working directory outside the repository. Install the pinned tools and supply your own matching APK. The runner needs `psutil`. Python ASC needs its own Python environment. The official JADX-MCP server also needs its release requirements. For garlic, provide the paths to both the release executable and `duckdb.exe`; the adapter adds DuckDB to the child process's PATH without changing the user's environment.
 
-Compile [JadxProbe.java](harness/JadxProbe.java) against the JADX 1.5.6 all-in-one JAR. Install the V6.4.1 plugin in an isolated `JADX_CONFIG_DIR`, and use the matching server archive. A graphical Windows session is still needed for its hidden GUI. Do not run another instance of the plugin on the same port.
+Compile [JadxProbe.java](harness/JadxProbe.java) against the JADX 1.5.7 all-in-one JAR. Install the v6.5.0 plugin in an isolated `JADX_CONFIG_DIR`, and use the matching server archive. A graphical Windows session is still needed for its hidden GUI. Do not run another instance of the plugin on the same port.
 
 ```powershell
 python -m pip install psutil==7.2.2
-javac -cp C:\tools\jadx-1.5.6-all.jar -d C:\bench\classes .\harness\JadxProbe.java
-cargo install droidsaw --version 2.0.0 --features mcp --locked --root C:\bench\droidsaw
+uv venv C:\bench\asc-venv --python 3.12
+uv pip install --python C:\bench\asc-venv\Scripts\python.exe droidasc==0.1.2.post6
+javac -cp C:\tools\jadx-1.5.7-all.jar -d C:\bench\classes .\harness\JadxProbe.java
 ```
 
-Copy [config.example.json](harness/config.example.json) outside the repository and replace its paths. Run each command sequentially, with no other benchmark or build running:
+Copy [config.example.json](harness/config.example.json) outside the repository and replace its paths. Run the following commands sequentially in the benchmarks directory.
 
 ```powershell
-python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\main --backends dexsql,jadx-core,dexdec,ddc,asc,jadx-mcp,droidsaw --trials 3 --warm 3
-python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\droidsaw-cli --backends droidsaw-cli --trials 1 --warm 2
-python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\droidsaw-compound --backends droidsaw-cli --cases string_call --trials 1 --warm 2
-python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\mcp-callers --backends jadx-mcp --cases callers --trials 1 --warm 1
-python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\mcp-string --backends jadx-mcp --cases string --trials 1 --warm 1
-python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\garlic --backends garlic --trials 3 --warm 3
+$env:PYTHONUTF8 = "1"
+$env:DDC_LANG = "en"
+python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\main --backends dexsql,asc,ddc,dexdec --trials 3 --warm 3
+python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\garlic --backends garlic --trials 1 --warm 3
+python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\rasc --backends rasc --trials 3 --warm 3
+python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\rdx --backends rdx --trials 1 --warm 3
+python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\jadx --backends jadx-core --trials 1 --warm 3
+python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\mcp --backends jadx-mcp --trials 1 --warm 3 --cases class,method,callers,twohop,string_call,four_fact,complex
 ```
 
-Each output directory must be new. A timeout ends that backend's current process; later cases in that process are not silently marked as timed out. The separate commands test the remaining workflows independently. For a quick DexSQL-only check, use `--backends dexsql --trials 1 --warm 1`.
+For the supplementary API measurement only, run the following command in a fresh PowerShell session with the same Python environment. The Java launcher applies `_JAVA_OPTIONS` after the command-line arguments.
+
+```powershell
+$env:_JAVA_OPTIONS = "-Xmx8g -XX:+UseCompactObjectHeaders"
+python .\harness\expanded.py --config C:\bench\config.json --out C:\bench\jadx-compact --backends jadx-core --trials 1 --warm 3
+```
+
+Each output directory must be new. The harness gives garlic up to 600 s per preparation step and retains the 60 s deadline for queries. A timeout ends that backend's current process; later cases in that process are not silently marked as timed out. For a quick DexSQL-only check, use `--backends dexsql --trials 1 --warm 1`.
 
 To run the full DexSQL benchmark independently, point the config's `dexsql` path to the release executable identified above:
 

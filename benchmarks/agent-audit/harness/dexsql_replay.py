@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark DexSQL v0.1.1 MCP with thread tuning and compact responses."""
+"""Benchmark DexSQL MCP with thread tuning and compact responses."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ import statistics
 import subprocess
 import time
 from pathlib import Path
+
+from tools.replay_audit import GOALS
 
 
 ROOT = Path(__file__).resolve().parent
@@ -38,7 +40,7 @@ class McpClient:
             {
                 "protocolVersion": "2025-06-18",
                 "capabilities": {},
-                "clientInfo": {"name": "dexsql-v011-benchmark", "version": "1"},
+                "clientInfo": {"name": "dexsql-benchmark", "version": "1"},
             },
         )
         self.notify("notifications/initialized", {})
@@ -282,6 +284,9 @@ def main():
                 "wall_ms": (time.perf_counter() - start) * 1000,
                 "result_bytes": len(json.dumps(results, ensure_ascii=False)),
             }
+            if name in GOALS:
+                output = json.dumps(results, ensure_ascii=False)
+                validation[name]["missing_tokens"] = [t for t in GOALS[name]["expect"] if t not in output]
             for idx, result in enumerate(results, 1):
                 (OUT / f"{name}.{idx}.json").write_text(
                     json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"

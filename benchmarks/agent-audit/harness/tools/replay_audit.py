@@ -7,7 +7,7 @@ orchestration are excluded from analysis-call counts.
 """
 from __future__ import annotations
 
-import argparse, json, os, random, re, statistics, subprocess, time
+import argparse, json, os, queue, random, re, statistics, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -73,7 +73,7 @@ def timed(fn):
 class Ddc:
  name="ddc-mcp"
  def __init__(self):
-  self.c=Mcp([str(ROOT/"ddc/target/release/ddc"),"mcp","stdio"]);self.startup_ms=None
+  t=time.perf_counter();self.c=Mcp(["ddc","mcp","stdio"]);self.initialize_ms=(time.perf_counter()-t)*1000
  def run(self,g):
   calls=[]; outputs=[]
   if g["kind"]=="manifest": specs=[("ddc.manifest",{"input":str(APK)})]
@@ -89,7 +89,7 @@ class Ddc:
 class DexDec:
  name="dexdec-mcp"
  def __init__(self):
-  t=time.perf_counter();self.c=Mcp([str(ROOT/"dexdec/target/release/dexdec-mcp"),"--allow-root",str(APK.parent)]);self.initialize_ms=(time.perf_counter()-t)*1000
+  t=time.perf_counter();self.c=Mcp(["dexdec-mcp","--allow-root",str(APK.parent)]);self.initialize_ms=(time.perf_counter()-t)*1000
   value,self.open_ms=timed(lambda:self.c.tool("open_project",{"path":str(APK)}))
   body=value.get("structuredContent") or json.loads(value["content"][0]["text"]);self.pid=body["projectId"]
  def run(self,g):
@@ -106,10 +106,29 @@ class DexDec:
   try:self.c.tool("close_project",{"projectId":self.pid})
   finally:self.c.close()
 
+class Asc:
+ name="droidasc-cli"
+ def __init__(self):
+  sys.path.insert(0,str(ROOT.parent))
+  from rasc_replay import SCENARIOS
+  self.goals={name:dict(g,steps=SCENARIOS[name]["steps"]) for name,g in GOALS.items()}
+ def run(self,g):
+  calls=[];outputs=[]
+  for _,*args in g["steps"]:
+   cmd=[os.environ["ASC_PYTHON"],"-X","utf8","-m","droidasc",*args]
+   proc,ms=timed(lambda:subprocess.run(cmd,capture_output=True,text=True,encoding="utf-8",timeout=180))
+   call={"command":["python","-X","utf8","-m","droidasc",*args],"ms":ms}
+   if proc.returncode:call["exit_code"]=proc.returncode
+   elif proc.stdout:outputs.append(proc.stdout)
+   else:call["empty_stdout"]=True
+   calls.append(call)
+  return calls,"\n".join(outputs)
+ def close(self):pass
+
 class JadxApi:
  name="jadx-api"
  def __init__(self,threads=12):
-  cmd=["java","-Xmx24g","-Djava.util.concurrent.ForkJoinPool.common.parallelism="+str(threads),"-cp",str(ROOT)+os.pathsep+os.environ.get("JADX_JAR", "jadx-1.5.6-all.jar"),"JadxAuditProbe",str(APK),str(threads)]
+  cmd=["java","-Xmx8704m","-XX:+UseCompactObjectHeaders","-XX:+UseParallelGC","-Xmn512m","-XX:+ExitOnOutOfMemoryError","-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8","-Djava.util.concurrent.ForkJoinPool.common.parallelism="+str(threads),"-cp",str(ROOT)+os.pathsep+os.environ.get("JADX_JAR", "jadx-1.5.7-all.jar"),"JadxAuditProbe",str(APK),str(threads)]
   t=time.perf_counter();self.p=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
   self.ready=self._read();self.open_ms=(time.perf_counter()-t)*1000
  def _read(self):
@@ -128,6 +147,82 @@ class JadxApi:
   self.p.terminate()
   try:self.p.wait(5)
   except subprocess.TimeoutExpired:self.p.kill();self.p.wait(5)
+
+class JadxMcp:
+ name="jadx-mcp"
+ def __init__(self):
+  sys.path.insert(0,str(ROOT.parents[2]/"harness"))
+  from expanded import Backend
+  config=json.loads(Path(os.environ["BENCH_CONFIG"]).read_text(encoding="utf-8"))
+  self.backend=Backend(self.name,{**config,"apk":str(APK)},RESULTS,self.name)
+  try:self.open_ms=self.backend.start()
+  except Exception:
+   self.close()
+   raise
+ def run(self,g):
+  calls=[];outputs=[]
+  if g["kind"]=="manifest":specs=[("get_android_manifest",{})]
+  else:
+   specs=[]
+   for kind,needle in [(g["kind"],g["needle"]),*g.get("extra_searches",[])]:
+    if kind=="string":specs.append(("search_classes_by_keyword",{"search_term":needle,"search_in":"code"}))
+    else:specs.append(("search_method_by_name",{"method_name":needle}))
+   specs.extend(("get_class_source",{"class_name":c,"slim":False}) for c in g["classes"])
+  for name,args in specs:
+   try:value,ms=timed(lambda:self.backend.p.call(name,args,60))
+   except queue.Empty:raise TimeoutError(f"{name} exceeded the 60 s deadline") from None
+   call={"tool":name,"arguments":args,"ms":ms}
+   if isinstance(value,dict) and "error" in value:call["error"]=value["error"]
+   else:outputs.append(text_of(value))
+   calls.append(call)
+  return calls,"\n".join(outputs)
+ def close(self):self.backend.close()
+
+class Rdx:
+ name="rdx-mcp"
+ def __init__(self):
+  self.c,self.initialize_ms=timed(lambda:Mcp(["rdx","mcp"]))
+  t=time.perf_counter()
+  launch=self.request("open_apk",{"path":str(APK),"request_key":"replay","headless":True,"load_profile":"large"})
+  self.project={"instance_id":launch["instance_id"]}
+  while True:
+   info=self.request("get_instance_info",self.project)
+   if info["state"]=="Running":break
+   if info["state"]!="Loading":raise RuntimeError(info)
+   time.sleep(.1)
+  self.project["project_id"]=info["project_id"]
+  self.open_ms=(time.perf_counter()-t)*1000
+ def request(self,name,args):
+  value=self.c.tool(name,args)
+  if value.get("isError"):raise RuntimeError(text_of(value))
+  return value.get("structuredContent") or json.loads(value["content"][0]["text"])
+ def run(self,g):
+  calls=[];outputs=[]
+  if g["kind"]=="manifest":specs=[("get_android_manifest",{"limit":128000})]
+  else:
+   specs=[]
+   for kind,needle in [(g["kind"],g["needle"]),*g.get("extra_searches",[])]:
+    if kind=="string":specs.append(("find_string_references",{"query":needle}))
+    else:specs.append(("search_code",{"mode":"identifiers","symbol_kind":"method","query":needle,"search_mode":"scan"}))
+   specs.extend(("get_class_source",{"class_id":c,"limit":128000}) for c in g["classes"])
+  for name,args in specs:
+   while True:
+    response,ms=timed(lambda:self.c.tool(name,{**self.project,**args}))
+    calls.append({"tool":name,"arguments":args,"ms":ms})
+    if response.get("isError"):
+     calls[-1]["error"]=response["content"][0]["text"]
+     break
+    data=(response.get("structuredContent") or json.loads(response["content"][0]["text"]))["data"]
+    if name not in ("get_class_source","get_android_manifest"):
+     outputs.append(text_of(data))
+     break
+    outputs.append(data["text"])
+    if data.get("next_offset") is None:break
+    args={**args,"offset":data["next_offset"]}
+  return calls,"\n".join(outputs)
+ def close(self):
+  try:self.request("close_project",self.project)
+  finally:self.c.close()
 
 class DroidSaw:
  name="droidsaw-cli"
@@ -153,18 +248,19 @@ class DroidSaw:
  def close(self):pass
 
 def bench(backend, trials):
+ goals=getattr(backend,"goals",GOALS)
  first={}; validation={}
- for name,g in GOALS.items():
+ for name,g in goals.items():
   calls,out=backend.run(g); first[name]={"calls":calls,"total_ms":sum(c["ms"] for c in calls)}
   validation[name]={"missing_tokens":[x for x in g["expect"] if x not in out],"output_bytes":len(out.encode())}
  samples={name:[] for name in GOALS};order=[n for n in GOALS for _ in range(trials)];random.Random(1937).shuffle(order)
  for name in order:
-  calls,_=backend.run(GOALS[name]);samples[name].append(sum(c["ms"] for c in calls))
+  calls,_=backend.run(goals[name]);samples[name].append(sum(c["ms"] for c in calls))
  return {"backend":backend.name,"apk":str(APK),"trials":trials,"first_use":first,"hot":{n:{"median_ms":statistics.median(v) if v else None,"samples_ms":sorted(v)} for n,v in samples.items()},"validation":validation,"analysis_call_count_first_pass":sum(len(x["calls"]) for x in first.values()),"external_helpers":[]}
 
 def main():
- ap=argparse.ArgumentParser();ap.add_argument("backend",choices=["ddc","dexdec","jadx-api","droidsaw"]);ap.add_argument("--trials",type=int,default=TRIALS);a=ap.parse_args();RESULTS.mkdir(exist_ok=True)
- cls={"ddc":Ddc,"dexdec":DexDec,"jadx-api":JadxApi,"droidsaw":DroidSaw}[a.backend];backend=cls()
+ ap=argparse.ArgumentParser();ap.add_argument("backend",choices=["asc","ddc","dexdec","jadx-api","jadx-mcp","droidsaw","rdx"]);ap.add_argument("--trials",type=int,default=TRIALS);a=ap.parse_args();RESULTS.mkdir(exist_ok=True)
+ cls={"asc":Asc,"ddc":Ddc,"dexdec":DexDec,"jadx-api":JadxApi,"jadx-mcp":JadxMcp,"droidsaw":DroidSaw,"rdx":Rdx}[a.backend];backend=cls()
  try:result=bench(backend,a.trials)
  finally:backend.close()
  for attr in ("initialize_ms","open_ms","ready"):
